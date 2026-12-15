@@ -1,0 +1,498 @@
+package com.guillem.mymusic.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.documentfile.provider.DocumentFile
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.guillem.mymusic.t
+import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.abs
+
+/** Biblioteca: canciones (leídas de la carpeta de música), playlists y favoritas */
+class LibraryStore(private val context: Context) {
+    private val settings = context.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+
+    /** Canciones que se ven (sin las excluidas) */
+    var songs by mutableStateOf<List<Song>>(emptyList())
+        private set
+    /** Todas, también las excluidas */
+    var allSongs by mutableStateOf<List<Song>>(emptyList())
+        private set
+    var excluded by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var playlists by mutableStateOf<List<Playlist>>(emptyList())
+        private set
+    var favorites by mutableStateOf<Set<String>>(emptySet())
+        private set
+    /** Nombres de artista que no se separan (Tyler, The Creator…) */
+    var artistExceptions by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Canciones sueltas agrupadas con el álbum "Singles": se apartan de Álbumes */
+    var hideSingles by mutableStateOf(true)
+        private set
+    var singlesName by mutableStateOf("Singles")
+        private set
+    var tagOverrides by mutableStateOf<Map<String, TagOverride>>(emptyMap())
+        private set
+    /** Cambia cuando cambia alguna imagen (fotos de playlist, carátulas) */
+    var coversVersion by mutableIntStateOf(0)
+        private set
+
+    var isScanning by mutableStateOf(false)
+        private set
+    var scanDone by mutableIntStateOf(0)
+        private set
+    var scanTotal by mutableIntStateOf(0)
+        private set
+
+    private var pendingRescan = false
+    private var forceNext = false
+
+    // Cachés (se recalculan solo cuando cambian las canciones o las excepciones)
+    private var cacheVersion by mutableIntStateOf(0)
+    private var albumsCache: Pair<Int, List<Album>>? = null
+    private var artistsCache: Pair<Int, List<ArtistEntry>>? = null
+    private var albumArtistsCache: Pair<Int, List<ArtistEntry>>? = null
+
+    init {
+        allSongs = Store.load<List<Song>>(Paths.libraryFile) ?: emptyList()
+        excluded = (Store.load<List<String>>(Paths.excludedFile) ?: emptyList()).toSet()
+        songs = allSongs.filter { it.id !in excluded }
+        playlists = Store.load<List<Playlist>>(Paths.playlistsFile) ?: emptyList()
+        favorites = (Store.load<List<String>>(Paths.favoritesFile) ?: emptyList()).toSet()
+        artistExceptions = settings.getString("artistExceptions", null)
+            ?.let { runCatching { Store.json.decodeFromString(ListSerializer(String.serializer()), it) }.getOrNull() }
+            ?: ArtistSplitter.defaultExceptions
+        hideSingles = settings.getBoolean("hideSingles", true)
+        singlesName = settings.getString("singlesName", "Singles") ?: "Singles"
+        tagOverrides = Store.load<Map<String, TagOverride>>(Paths.tagOverridesFile) ?: emptyMap()
+    }
+
+    // MARK: - Escaneo
+
+    /** force = volver a leer las etiquetas de todas las canciones */
+    suspend fun rescan(force: Boolean = false) {
+        if (force) forceNext = true
+        if (isScanning) { pendingRescan = true; return }
+        isScanning = true
+        do {
+            pendingRescan = false
+            val f = forceNext
+            forceNext = false
+            performScan(f)
+        } while (pendingRescan)
+        isScanning = false
+        scanDone = 0
+        scanTotal = 0
+    }
+
+    private suspend fun performScan(force: Boolean) {
+        val files = withContext(Dispatchers.IO) { Paths.scanAudioFiles() }
+        val known = allSongs.associateBy { it.id }
+        val firstScan = known.isEmpty()
+        val now = System.currentTimeMillis() / 1000.0
+
+        val toRead = files.filter { file ->
+            val old = known[file.relativePath]
+            force || old == null || old.metadataVersion != MetadataReader.VERSION ||
+                old.fileSize != file.size || abs(old.modified - file.modified) >= 1
+        }
+        val current = files.map { it.relativePath }.toSet()
+        val result = allSongs.filter { it.id in current }.toMutableList()
+        val indexByID = HashMap<String, Int>()
+        result.forEachIndexed { i, s -> indexByID[s.id] = i }
+
+        scanTotal = toRead.size
+        scanDone = 0
+        var count = 0
+        for (file in toRead) {
+            ArtworkCache.remove(file.relativePath)
+            var song = withContext(Dispatchers.IO) { MetadataReader.read(file) }
+            tagOverrides[song.id]?.let { song = it.apply(song) }
+            val old = known[song.id]
+            song = song.copy(addedAt = old?.addedAt ?: old?.modified ?: if (firstScan) file.modified else now)
+            val i = indexByID[song.id]
+            if (i != null) result[i] = song else {
+                indexByID[song.id] = result.size
+                result.add(song)
+            }
+            count++
+            if (count % 10 == 0) scanDone = count
+            if (count % 100 == 0) publish(result.toList())
+        }
+        publish(result)
+    }
+
+    private suspend fun publish(list: List<Song>) {
+        val sorted = withContext(Dispatchers.Default) { list.sortedWith { a, b -> Text.compare(a.title, b.title) } }
+        if (sorted != allSongs) {
+            allSongs = sorted
+            applyExclusion()
+            saveLibrary()
+        }
+    }
+
+    // MARK: - Importar / borrar
+
+    /** Copia los archivos elegidos a la carpeta de la app */
+    suspend fun importFiles(uris: List<Uri>) {
+        withContext(Dispatchers.IO) {
+            for (uri in uris) importOne(uri)
+        }
+        rescan()
+    }
+
+    private fun importOne(uri: Uri) {
+        try {
+            val resolver = context.contentResolver
+            var name = "cancion.mp3"
+            var size = -1L
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getString(0)?.let { name = it }
+                    if (!c.isNull(1)) size = c.getLong(1)
+                }
+            }
+            name = name.replace('/', '_')
+            // Si ya hay un archivo con el mismo nombre y tamaño, no lo vuelve a copiar
+            val existing = File(Paths.music, name)
+            if (existing.exists() && size >= 0 && existing.length() == size) return
+            val dest = Paths.uniqueDestination(name)
+            resolver.openInputStream(uri)?.use { input ->
+                dest.outputStream().use { input.copyTo(it) }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Importa una carpeta entera (con subcarpetas) */
+    suspend fun importTree(tree: Uri) {
+        withContext(Dispatchers.IO) {
+            val doc = DocumentFile.fromTreeUri(context, tree) ?: return@withContext
+            fun walk(d: DocumentFile) {
+                for (child in d.listFiles()) {
+                    if (child.isDirectory) walk(child)
+                    else {
+                        val n = child.name ?: continue
+                        val ext = n.substringAfterLast('.', "").lowercase()
+                        if (ext in Paths.audioExtensions || ext == "lrc") importOne(child.uri)
+                    }
+                }
+            }
+            walk(doc)
+        }
+        rescan()
+    }
+
+    fun delete(song: Song) {
+        song.file.delete()
+        Paths.artworkFile(song.id).delete()
+        ArtworkCache.remove(song.id)
+        allSongs = allSongs.filter { it.id != song.id }
+        applyExclusion()
+        playlists = playlists.map { p -> p.copy(songIDs = p.songIDs.filter { it != song.id }) }
+        favorites = favorites - song.id
+        saveLibrary(); savePlaylists(); saveFavorites()
+    }
+
+    // MARK: - Favoritas
+
+    fun isFavorite(song: Song) = song.id in favorites
+
+    fun toggleFavorite(song: Song) {
+        favorites = if (song.id in favorites) favorites - song.id else favorites + song.id
+        saveFavorites()
+    }
+
+    val favoriteSongs: List<Song> get() = songs.filter { it.id in favorites }
+
+    // MARK: - Editor de etiquetas
+
+    /** Cambia campos en varias canciones. Un valor vacío vuelve a lo que pone el archivo. */
+    suspend fun updateTags(changes: Map<TagField, String>, ids: List<String>) {
+        if (changes.isEmpty()) return
+        val map = tagOverrides.toMutableMap()
+        for (id in ids) {
+            val values = (map[id]?.values ?: emptyMap()).toMutableMap()
+            for ((field, raw) in changes) {
+                val v = raw.trim()
+                if (v.isEmpty()) values.remove(field.name) else values[field.name] = v
+            }
+            if (values.isEmpty()) map.remove(id) else map[id] = TagOverride(values)
+        }
+        tagOverrides = map
+        Store.save(Paths.tagOverridesFile, map)
+        reload(ids)
+    }
+
+    /** Datos encontrados en internet: solo rellena los campos que faltan */
+    suspend fun fillMissing(perSong: Map<String, Map<TagField, String>>, extra: Set<String> = emptySet()) {
+        val touched = extra.toMutableSet()
+        val map = tagOverrides.toMutableMap()
+        for ((id, fields) in perSong) {
+            val values = (map[id]?.values ?: emptyMap()).toMutableMap()
+            for ((field, value) in fields) if (field.name !in values && value.isNotEmpty()) values[field.name] = value
+            if (values.isEmpty()) map.remove(id) else map[id] = TagOverride(values)
+            touched.add(id)
+        }
+        if (touched.isEmpty()) return
+        tagOverrides = map
+        Store.save(Paths.tagOverridesFile, map)
+        reload(touched.toList())
+    }
+
+    fun hasTagEdits(song: Song) = tagOverrides.containsKey(song.id)
+
+    /** Vuelve a leer esas canciones del archivo y aplica las correcciones */
+    suspend fun reload(ids: List<String>) {
+        val list = allSongs.toMutableList()
+        val positions = HashMap<String, Int>()
+        list.forEachIndexed { i, s -> positions[s.id] = i }
+        for (id in ids) {
+            val i = positions[id] ?: continue
+            val old = list[i]
+            var fresh = withContext(Dispatchers.IO) {
+                MetadataReader.read(Paths.AudioFile(id, old.fileSize, old.modified))
+            }
+            ArtworkCache.remove(id)
+            fresh = fresh.copy(addedAt = old.addedAt)
+            tagOverrides[id]?.let { fresh = it.apply(fresh) }
+            list[i] = fresh
+        }
+        coversVersion++
+        publish(list)
+    }
+
+    /** Cambiar la carátula de una o varias canciones por una foto */
+    suspend fun setCustomArtwork(data: ByteArray, ids: List<String>) {
+        withContext(Dispatchers.IO) {
+            for (id in ids) {
+                MetadataReader.saveSquare(data, Paths.customArtworkFile(id), 600)
+                Paths.deletedArtworkMarker(id).delete()
+            }
+        }
+        reload(ids)
+    }
+
+    /** Volver a la carátula del archivo */
+    suspend fun removeCustomArtwork(ids: List<String>) {
+        for (id in ids) {
+            Paths.customArtworkFile(id).delete()
+            Paths.deletedArtworkMarker(id).delete()
+        }
+        reload(ids)
+    }
+
+    fun hasCustomArtwork(ids: List<String>) = ids.any { Paths.customArtworkFile(it).exists() }
+
+    // MARK: - Singles
+
+    fun setHideSingles(v: Boolean) {
+        hideSingles = v
+        settings.edit().putBoolean("hideSingles", v).apply()
+        cacheVersion++
+    }
+
+    fun setSinglesName(name: String) {
+        singlesName = name.trim().ifEmpty { "Singles" }
+        settings.edit().putString("singlesName", singlesName).apply()
+        cacheVersion++
+    }
+
+    fun isSingle(song: Song) = song.album.equals(singlesName, ignoreCase = true)
+
+    val singles: List<Song> get() = songs.filter { isSingle(it) }
+
+    private fun withoutSingles(albums: List<Album>): List<Album> =
+        if (!hideSingles) albums else albums.filter { !it.name.equals(singlesName, ignoreCase = true) }
+
+    // MARK: - Excepciones de artistas
+
+    fun setArtistExceptions(list: List<String>) {
+        artistExceptions = list
+        settings.edit().putString("artistExceptions", Store.json.encodeToString(
+            ListSerializer(String.serializer()), list)).apply()
+        cacheVersion++
+    }
+
+    fun splitArtists(raw: String): List<String> = ArtistSplitter.split(raw, artistExceptions)
+
+    // MARK: - Consultas
+
+    fun search(text: String): List<Song> {
+        val q = text.trim()
+        if (q.isEmpty()) return songs
+        return songs.filter { Text.contains(it.title, q) || Text.contains(it.artist, q) || Text.contains(it.album, q) }
+    }
+
+    val recentlyAdded: List<Song> get() = songs.sortedByDescending { it.added }.take(200)
+
+    val albums: List<Album>
+        get() {
+            val v = cacheVersion
+            albumsCache?.let { if (it.first == v) return it.second }
+            val value = withoutSingles(buildAlbums(songs))
+            albumsCache = v to value
+            return value
+        }
+
+    fun album(id: String): Album? = albums.firstOrNull { it.id == id }
+        ?: buildAlbums(songs.filter { it.albumKey == id }).firstOrNull()
+
+    private fun buildAlbums(list: List<Song>): List<Album> =
+        list.groupBy { it.albumKey }.map { (key, albumSongs) ->
+            val sorted = albumSongs.sortedWith { a, b -> a.compareInAlbum(b) }
+            val artistName = albumSongs.firstOrNull { it.albumArtist != null }?.albumArtist
+                ?: albumSongs.map { it.artist }.toSet().let { if (it.size == 1) it.first() else "Varios artistas" }
+            Album(key, albumSongs.first().album, artistName, sorted)
+        }.sortedWith { a, b -> Text.compare(a.name, b.name) }
+
+    /** Artistas individuales. albumArtists = usar el artista de álbum (o el de la canción si no hay) */
+    fun artists(albumArtists: Boolean): List<ArtistEntry> {
+        val v = cacheVersion
+        if (albumArtists) albumArtistsCache?.let { if (it.first == v) return it.second }
+        else artistsCache?.let { if (it.first == v) return it.second }
+
+        val names = HashMap<String, String>()
+        val byKey = LinkedHashMap<String, MutableList<Song>>()
+        for (song in songs) {
+            val raw = if (albumArtists) song.albumArtist ?: song.artist else song.artist
+            for (name in splitArtists(raw)) {
+                val key = name.lowercase()
+                names.getOrPut(key) { name }
+                byKey.getOrPut(key) { ArrayList() }.add(song)
+            }
+        }
+        val value = byKey.map { (key, list) ->
+            ArtistEntry(key, names[key] ?: key, list.sortedForBrowsing(), withoutSingles(buildAlbums(list)))
+        }
+            // En "Artistas de álbum" solo quien tiene algún álbum (no solo singles)
+            .filter { !albumArtists || it.albums.isNotEmpty() }
+            .sortedWith { a, b -> Text.compare(a.name, b.name) }
+        if (albumArtists) albumArtistsCache = v to value else artistsCache = v to value
+        return value
+    }
+
+    fun groups(kind: GroupKind): List<SongGroup> = when (kind) {
+        GroupKind.GENRE -> {
+            val names = HashMap<String, String>()
+            val byKey = HashMap<String, MutableList<Song>>()
+            val none = t("Sin género")
+            for (song in songs) {
+                val genres = song.genre?.let(ArtistSplitter::splitGenres) ?: emptyList()
+                for (g in genres.ifEmpty { listOf(none) }) {
+                    val key = g.lowercase()
+                    names.getOrPut(key) { g }
+                    byKey.getOrPut(key) { ArrayList() }.add(song)
+                }
+            }
+            byKey.map { SongGroup(it.key, names[it.key] ?: it.key, it.value.sortedForBrowsing()) }
+                .sortedWith { a, b ->
+                    when {
+                        a.title == none -> 1
+                        b.title == none -> -1
+                        else -> Text.compare(a.title, b.title)
+                    }
+                }
+        }
+        GroupKind.YEAR -> songs.groupBy { it.year ?: 0 }
+            .map { (y, list) -> SongGroup("$y", if (y == 0) t("Sin año") else "$y", list.sortedForBrowsing()) }
+            .sortedWith { a, b ->
+                val ya = a.id.toInt(); val yb = b.id.toInt()
+                when { ya == 0 -> 1; yb == 0 -> -1; else -> yb.compareTo(ya) }
+            }
+    }
+
+    fun songsIn(playlist: Playlist): List<Song> {
+        val byID = songs.associateBy { it.id }
+        return playlist.songIDs.mapNotNull { byID[it] }
+    }
+
+    fun songsWithIDs(ids: List<String>): List<Song> {
+        val byID = songs.associateBy { it.id }
+        return ids.mapNotNull { byID[it] }
+    }
+
+    // MARK: - Playlists
+
+    fun createPlaylist(name: String): Playlist {
+        val p = Playlist(name = name.trim().ifEmpty { t("Nueva playlist") })
+        playlists = playlists + p
+        savePlaylists()
+        return p
+    }
+
+    fun renamePlaylist(id: String, name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        playlists = playlists.map { if (it.id == id) it.copy(name = n) else it }
+        savePlaylists()
+    }
+
+    fun deletePlaylist(id: String) {
+        Paths.playlistCover(id).delete()
+        playlists = playlists.filter { it.id != id }
+        savePlaylists()
+    }
+
+    fun setPlaylistCover(data: ByteArray, id: String) {
+        MetadataReader.saveSquare(data, Paths.playlistCover(id), 600)
+        ArtworkCache.remove("playlist:$id")
+        coversVersion++
+    }
+
+    fun removePlaylistCover(id: String) {
+        Paths.playlistCover(id).delete()
+        ArtworkCache.remove("playlist:$id")
+        coversVersion++
+    }
+
+    fun add(songIDs: List<String>, playlistID: String) {
+        playlists = playlists.map { p ->
+            if (p.id != playlistID) p else p.copy(songIDs = p.songIDs + songIDs.filter { it !in p.songIDs }.distinct())
+        }
+        savePlaylists()
+    }
+
+    fun remove(songIDs: List<String>, playlistID: String) {
+        playlists = playlists.map { p -> if (p.id != playlistID) p else p.copy(songIDs = p.songIDs.filter { it !in songIDs }) }
+        savePlaylists()
+    }
+
+    fun setSongs(list: List<Song>, playlistID: String) {
+        playlists = playlists.map { p -> if (p.id != playlistID) p else p.copy(songIDs = list.map { it.id }) }
+        savePlaylists()
+    }
+
+    // MARK: - Excluir
+
+    private fun applyExclusion() {
+        songs = allSongs.filter { it.id !in excluded }
+        cacheVersion++
+    }
+
+    fun isExcluded(song: Song) = song.id in excluded
+
+    /** Ocultar canciones de toda la app (no se borran del móvil) */
+    fun setExcluded(ids: List<String>, hide: Boolean) {
+        excluded = if (hide) excluded + ids else excluded - ids.toSet()
+        Store.save(Paths.excludedFile, excluded.toList())
+        applyExclusion()
+    }
+
+    val excludedSongs: List<Song> get() = allSongs.filter { it.id in excluded }
+
+    // MARK: - Guardado
+
+    private fun saveLibrary() = Store.save(Paths.libraryFile, allSongs)
+    private fun savePlaylists() = Store.save(Paths.playlistsFile, playlists)
+    private fun saveFavorites() = Store.save(Paths.favoritesFile, favorites.toList())
+}

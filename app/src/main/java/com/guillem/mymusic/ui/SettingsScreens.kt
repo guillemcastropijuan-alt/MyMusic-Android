@@ -1,0 +1,445 @@
+package com.guillem.mymusic.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.guillem.mymusic.App
+import com.guillem.mymusic.L
+import com.guillem.mymusic.data.AccentChoice
+import com.guillem.mymusic.data.AppTab
+import com.guillem.mymusic.data.ArtistSplitter
+import com.guillem.mymusic.data.ArtworkTapAction
+import com.guillem.mymusic.data.LibraryItem
+import com.guillem.mymusic.data.Paths
+import com.guillem.mymusic.data.SearchPlace
+import com.guillem.mymusic.t
+import com.guillem.mymusic.tf
+import kotlinx.coroutines.launch
+
+@Composable
+private fun SettingsList(title: String, isRoot: Boolean, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    val palette = LocalPalette.current
+    ScreenFrame(title, isRoot) { bottom ->
+        LazyColumn(Modifier.fillMaxSize().background(palette.grouped), contentPadding = PaddingValues(bottom = bottom + 24.dp), content = content)
+    }
+}
+
+@Composable
+fun SettingsScreen() {
+    val library = App.library
+    val stats = App.stats
+    val settings = App.settings
+    val router = LocalRouter.current
+    val tab = LocalTab.current
+    var languagePicker by remember { mutableStateOf(false) }
+    val (pickFiles, pickFolder) = rememberImporter()
+
+    SettingsList(t("Ajustes"), true) {
+        item {
+            Group(t("Apariencia"), t("Pestañas, apartados de Biblioteca, barra, gestos, buscador, letras y colores.")) {
+                SettingRow(t("Personalización"), Icons.Rounded.Brush, settings.accent.color, onClick = { router.push(tab, Screen.Customize) })
+                RowDivider(58.dp)
+                SettingRow(t("Idioma"), Icons.Rounded.Language, Color(0xFF007AFF), value = L.languageName(L.chosen), onClick = { languagePicker = true })
+            }
+        }
+        item {
+            Group(t("Sonido")) {
+                SettingRow(t("Reproducción"), Icons.Rounded.PlayCircle, Color(0xFFFF2D55), onClick = { router.push(tab, Screen.PlaybackSettings) })
+            }
+        }
+        item {
+            Group(t("Música"), t("Excluir: audios que no quieres ver (notas de voz, pruebas…). Internet: letras, años y carátulas que falten, solo cuando tú lo pidas.")) {
+                SettingRow(t("Álbumes, singles y artistas"), Icons.Rounded.LibraryMusic, Color(0xFF30B0C7), onClick = { router.push(tab, Screen.LibrarySettings) })
+                RowDivider(58.dp)
+                SettingRow(t("Excluir"), Icons.Rounded.VisibilityOff, Color(0xFF8E8E93), value = if (library.excluded.isEmpty()) null else "${library.excluded.size}", onClick = { router.push(tab, Screen.Excluded) })
+            }
+        }
+        item {
+            Group(t("Biblioteca"), t("Una canción cuenta como escuchada cuando oyes al menos la mitad (o 4 minutos si es muy larga).")) {
+                SettingRow(t("Canciones"), value = "${library.songs.size}")
+                RowDivider()
+                SettingRow(t("Escuchas registradas"), value = "${stats.events.size}")
+                RowDivider()
+                SettingRow(t("Importar canciones desde Archivos"), titleColor = accent, onClick = pickFiles)
+                RowDivider()
+                SettingRow(t("Importar carpeta"), titleColor = accent, onClick = pickFolder)
+                RowDivider()
+                SettingRow(
+                    if (library.isScanning) t("Leyendo canciones…") else t("Volver a leer las etiquetas de todas las canciones"),
+                    titleColor = if (library.isScanning) null else accent,
+                    onClick = if (library.isScanning) null else ({ App.scope.launch { library.rescan(force = true); App.player.updateLibrary(library.songs) }; Unit }),
+                ) { if (library.isScanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            }
+        }
+        item {
+            Text(
+                t("Carpeta de música") + ":\nAndroid/data/com.guillem.mymusic/files/My Music",
+                fontSize = 13.sp, color = LocalPalette.current.secondary, modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp)
+            )
+        }
+    }
+
+    if (languagePicker) AlertDialog(
+        onDismissRequest = { languagePicker = false },
+        title = { Text(t("Idioma")) },
+        text = {
+            Column {
+                for (code in L.languages) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { L.choose(code); languagePicker = false }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(L.languageName(code), modifier = Modifier.weight(1f), fontSize = 16.sp)
+                        if (code == L.chosen) Icon(Icons.Rounded.Check, null, tint = accent)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { languagePicker = false }) { Text(t("Cerrar")) } },
+    )
+}
+
+/** Ajustes › Personalización: pestañas, barra, gestos, reproductor y aspecto */
+@Composable
+fun CustomizeScreen() {
+    val settings = App.settings
+    val prefs = settings.prefs
+    val palette = LocalPalette.current
+    var locked by remember { mutableStateOf<LibraryItem?>(null) }
+    val listState = rememberLazyListState()
+    val order = prefs.tabOrder + AppTab.entries.filter { it !in prefs.tabOrder }
+    val reorder = remember { ReorderState(listState) { from, to ->
+        val cur = App.settings.prefs.let { p -> p.tabOrder + AppTab.entries.filter { it !in p.tabOrder } }
+        val f = cur.indexOfFirst { "tab:${it.name}" == from }
+        val tt = cur.indexOfFirst { "tab:${it.name}" == to }
+        if (f >= 0 && tt >= 0) App.settings.moveTab(f, tt)
+    } }
+    fun checkLocked(item: LibraryItem?) { if (item != null && App.settings.prefs.isUnreachable(item)) locked = item }
+
+    ScreenFrame(t("Personalización"), false) { bottom ->
+        LazyColumn(Modifier.fillMaxSize().background(palette.grouped), state = listState, contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+            item { SectionHeader(t("Pestañas")) }
+            items(order.size, key = { "tab:${order[it].name}" }, contentType = { "reorder" }) { i ->
+                val tab = order[i]
+                val key = "tab:${tab.name}"
+                Box(reorder.itemModifier(key).padding(horizontal = 16.dp).background(palette.card)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(tabIcon(tab), null, tint = accent, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(tab.title, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        if (tab == AppTab.settings) Text(t("Siempre"), fontSize = 13.sp, color = palette.secondary)
+                        else Switch(
+                            checked = tab !in prefs.hiddenTabs,
+                            onCheckedChange = { v -> settings.setTab(tab, v); checkLocked(LibraryItem.entries.firstOrNull { it.tab == tab }) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent)
+                        )
+                        Icon(Icons.Rounded.DragHandle, null, tint = palette.tertiary, modifier = Modifier.size(44.dp).padding(10.dp).then(reorder.handle(key)))
+                    }
+                }
+            }
+            item {
+                Text(t("Activa las que quieras ver y arrastra ☰ para cambiar el orden. Con menos pestañas, los iconos son más grandes."),
+                    fontSize = 13.sp, color = palette.secondary, modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 6.dp))
+            }
+            item {
+                Group(t("Apartados dentro de Biblioteca"), t("Por ejemplo, si ya tienes Álbumes en la barra, puedes quitarlo de Biblioteca para no tenerlo repetido.")) {
+                    LibraryItem.entries.forEachIndexed { i, item ->
+                        if (i > 0) RowDivider()
+                        ToggleRow(item.label, prefs.showsInLibrary(item)) { v -> settings.setLibrary(item, v); checkLocked(item) }
+                    }
+                }
+            }
+            item {
+                Group(t("Barra de pestañas")) {
+                    Box(Modifier.padding(12.dp)) {
+                        Segmented(listOf(false to t("Abajo"), true to t("Arriba")), prefs.tabBarAtTop) { v -> settings.update { it.copy(tabBarAtTop = v) } }
+                    }
+                    RowDivider()
+                    ToggleRow(t("Mostrar los nombres"), prefs.showTabLabels) { v -> settings.update { it.copy(showTabLabels = v) } }
+                }
+            }
+            item {
+                Group(footer = t("El nombre de cada apartado (Álbumes, Biblioteca, Buscar, Ajustes) sale grande arriba a la izquierda y se hace pequeño al bajar. Desactivado, sale siempre pequeño y centrado, y cabe más contenido.")) {
+                    ToggleRow(t("Títulos grandes"), prefs.largeTitles) { v -> settings.update { it.copy(largeTitles = v) } }
+                }
+            }
+            item {
+                Group(t("Gestos"), t("Hacia abajo vuelve a la pantalla anterior del mismo apartado (por ejemplo, de un álbum a todos los álbumes). Funciona estando arriba del todo de la lista.")) {
+                    ToggleRow(t("Deslizar a los lados para cambiar de apartado"), prefs.swipeChangesTab) { v -> settings.update { it.copy(swipeChangesTab = v) } }
+                    RowDivider()
+                    ToggleRow(t("Deslizar hacia abajo para volver atrás"), prefs.swipeDownGoesBack) { v -> settings.update { it.copy(swipeDownGoesBack = v) } }
+                }
+            }
+            item {
+                Group(t("Reproductor")) {
+                    ToggleRow(t("Fondo del color de la carátula"), prefs.tintedPlayer) { v -> settings.update { it.copy(tintedPlayer = v) } }
+                    RowDivider()
+                    ChoiceRow(t("Al tocar la carátula"), ArtworkTapAction.entries.map { it to it.label }, prefs.artworkTap) { v -> settings.update { it.copy(artworkTap = v) } }
+                    RowDivider()
+                    ToggleRow(t("Mini reproductor"), prefs.showMiniPlayer) { v -> settings.update { it.copy(showMiniPlayer = v) } }
+                }
+            }
+            item {
+                Group(t("Barra de búsqueda"), t("Elige en cada sitio si quieres buscador y si va arriba o abajo. Siempre se queda fijo, aunque bajes por la lista.")) {
+                    SearchPlace.entries.forEachIndexed { i, place ->
+                        if (i > 0) RowDivider()
+                        val value = if (!prefs.searchShown(place)) 0 else if (prefs.searchAtBottom(place)) 2 else 1
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text(place.label, fontSize = 16.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Segmented(listOf(0 to t("No"), 1 to t("Arriba"), 2 to t("Abajo")), value) { v ->
+                                settings.update { p ->
+                                    p.copy(
+                                        searchHidden = p.searchHidden.filter { it != place.name } + if (v == 0) listOf(place.name) else emptyList(),
+                                        searchBottom = if (v == 0) p.searchBottom else p.searchBottom + (place.name to (v == 2)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Group(t("Aspecto")) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(t("Color"), fontSize = 16.sp)
+                        Spacer(Modifier.height(10.dp))
+                        // 17 colores en cuadrícula
+                        AccentChoice.entries.chunked(6).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                for (c in row) {
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        Box(
+                                            Modifier.size(34.dp).clip(CircleShape).background(c.color).clickable { settings.setAccent(c) },
+                                            contentAlignment = Alignment.Center
+                                        ) { if (settings.accent == c) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                                    }
+                                }
+                                repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        Text(settings.accent.label, fontSize = 13.sp, color = palette.secondary)
+                    }
+                    RowDivider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(t("Columnas de álbumes"), fontSize = 16.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Segmented(listOf(2 to "2", 3 to "3", 4 to "4"), prefs.albumColumns) { v -> settings.update { it.copy(albumColumns = v) } }
+                    }
+                }
+            }
+            item {
+                Group {
+                    SettingRow(t("Volver al diseño original"), titleColor = Color(0xFFFF3B30), onClick = { settings.reset() })
+                }
+            }
+        }
+    }
+
+    locked?.let { item ->
+        AlertDialog(
+            onDismissRequest = { locked = null },
+            title = { Text(tf("No podrás entrar en %@", item.label)) },
+            text = { Text(t("No está en la barra de pestañas ni dentro de Biblioteca. Para volver a verlo, activa alguna de las dos opciones aquí en Personalización.")) },
+            confirmButton = { TextButton(onClick = { settings.setLibrary(item, true); locked = null }) { Text(t("Mostrar en Biblioteca")) } },
+            dismissButton = { TextButton(onClick = { locked = null }) { Text(t("Dejarlo cerrado")) } },
+        )
+    }
+}
+
+/** Ajustes › Reproducción */
+@Composable
+fun PlaybackSettingsScreen() {
+    val player = App.player
+    var speed by remember { mutableStateOf(false) }
+    SettingsList(t("Reproducción"), false) {
+        item {
+            Group(t("Reproducción"), t("Cambiar la velocidad no cambia el tono, y al revés. Útil para practicar o sacar una canción de oído.")) {
+                SettingRow(
+                    t("Velocidad y tono"), Icons.Rounded.Speed, Color(0xFF5856D6),
+                    value = String.format("%.2f×", player.playbackRate), onClick = { speed = true }
+                )
+            }
+        }
+        item {
+            Group(t("Temporizador"), t("Los últimos 15 segundos la música se va apagando en vez de cortarse de golpe.")) {
+                ToggleRow(t("Bajar el volumen poco a poco al final"), player.sleepFadeOut) { player.setSleepFadeOut(it) }
+            }
+        }
+    }
+    if (speed) SpeedPitchSheet { speed = false }
+}
+
+/** Ajustes › Álbumes, singles y artistas */
+@Composable
+fun LibrarySettingsScreen() {
+    val library = App.library
+    val settings = App.settings
+    val prefs = settings.prefs
+    val router = LocalRouter.current
+    val tab = LocalTab.current
+    val palette = LocalPalette.current
+    var singlesDraft by remember { mutableStateOf(library.singlesName) }
+
+    SettingsList(t("Álbumes, singles y artistas"), false) {
+        item {
+            Group(t("Singles"), t("Las canciones cuyo álbum se llama así no salen como un álbum más: tienen su propia casilla en Álbumes (si la activas) y su apartado en Biblioteca.")) {
+                ToggleRow(t("Separar los singles de Álbumes"), library.hideSingles, Icons.Rounded.LibraryMusic, Color(0xFF30B0C7)) { library.setHideSingles(it) }
+                if (library.hideSingles) {
+                    RowDivider()
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("Nombre del álbum"), fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        BasicTextField(
+                            singlesDraft, { singlesDraft = it; library.setSinglesName(it) }, singleLine = true,
+                            textStyle = TextStyle(color = palette.secondary, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                            cursorBrush = SolidColor(accent),
+                            modifier = Modifier.width(160.dp)
+                        )
+                    }
+                    RowDivider()
+                    ToggleRow(t("Casilla de Singles en Álbumes"), prefs.singlesInAlbums) { v -> settings.update { it.copy(singlesInAlbums = v) } }
+                    if (prefs.singlesInAlbums) {
+                        RowDivider()
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(t("Posición"), fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            Box(Modifier.width(200.dp)) {
+                                Segmented(listOf(false to t("Al principio"), true to t("Al final")), prefs.singlesAtEnd) { v -> settings.update { it.copy(singlesAtEnd = v) } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Group(t("Artistas"), t("Las colaboraciones («Bruno Mars, Anderson .Paak», «Ye feat. …») se separan en cada artista. Aquí pones los nombres que llevan coma o «&» y son un solo artista, como «Tyler, The Creator».")) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(t("Mostrar primero"), fontSize = 16.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Segmented(listOf(true to t("Artistas de álbum"), false to t("Artistas")), settings.artistsAlbumFirst) { settings.setArtistsAlbumFirst(it) }
+                }
+                RowDivider()
+                SettingRow(t("Nombres que no se separan"), Icons.Rounded.Group, Color(0xFF5856D6), value = "${library.artistExceptions.size}",
+                    onClick = { router.push(tab, Screen.ArtistExceptions) })
+            }
+        }
+    }
+}
+
+/** Lista editable de nombres de artista que no se deben separar */
+@Composable
+fun ArtistExceptionsScreen() {
+    val library = App.library
+    val palette = LocalPalette.current
+    var newName by remember { mutableStateOf("") }
+    fun add() {
+        val name = newName.trim()
+        if (name.isEmpty()) return
+        if (library.artistExceptions.none { it.equals(name, true) }) library.setArtistExceptions(listOf(name) + library.artistExceptions)
+        newName = ""
+    }
+    SettingsList(t("No separar"), false) {
+        item {
+            Group(footer = t("Escríbelo tal cual aparece en las etiquetas. No importa si usas mayúsculas o minúsculas.")) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (newName.isEmpty()) Text(t("Ej.: Tyler, The Creator"), color = palette.tertiary, fontSize = 16.sp)
+                        BasicTextField(newName, { newName = it }, singleLine = true, textStyle = TextStyle(color = palette.primary, fontSize = 16.sp),
+                            cursorBrush = SolidColor(accent), modifier = Modifier.fillMaxWidth())
+                    }
+                    TextButton(enabled = newName.isNotBlank(), onClick = { add() }) { Text(t("Añadir"), color = accent) }
+                }
+            }
+        }
+        item {
+            Group {
+                library.artistExceptions.forEachIndexed { i, name ->
+                    if (i > 0) RowDivider()
+                    SettingRow(name) {
+                        TextButton(onClick = { library.setArtistExceptions(library.artistExceptions.filter { it != name }) }) {
+                            Text(t("Quitar"), color = Color(0xFFFF3B30))
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Group {
+                SettingRow(t("Restaurar la lista original"), titleColor = accent, onClick = { library.setArtistExceptions(ArtistSplitter.defaultExceptions) })
+            }
+        }
+    }
+}
+
+/** Ajustes › Excluir: audios que no quieres ver en la app (no se borran) */
+@Composable
+fun ExcludedScreen() {
+    val library = App.library
+    var picker by remember { mutableStateOf(false) }
+    SettingsList(t("Excluir"), false) {
+        item {
+            Group(footer = t("Lo que ocultes no sale en ningún sitio de la app, pero no se borra. También puedes ocultar una canción desde su menú ⋯.")) {
+                SettingRow(t("Ocultar canciones o audios"), Icons.Rounded.VisibilityOff, Color(0xFF8E8E93), onClick = { picker = true })
+            }
+        }
+        val hidden = library.excludedSongs
+        if (hidden.isNotEmpty()) {
+            item { SectionHeader(tf("Ocultas (%lld)", hidden.size)) }
+            items(hidden.size, key = { hidden[it].id }) { i ->
+                Box(Modifier.background(LocalPalette.current.card)) {
+                    SongRow(hidden[i], {}, showMenu = false, trailing = {
+                        TextButton(onClick = { library.setExcluded(listOf(hidden[i].id), false) }) { Text(t("Mostrar"), color = accent) }
+                    })
+                }
+            }
+        }
+    }
+    if (picker) SongPickerSheet(t("Ocultar de la biblioteca"), t("Ocultar"), onDismiss = { picker = false }) { library.setExcluded(it, true) }
+}
