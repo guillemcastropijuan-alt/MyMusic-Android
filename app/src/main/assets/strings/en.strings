@@ -431,3 +431,19 @@
 "Índigo" = "Indigo";
 "Última reproducción" = "Last played";
 "Últimas colas" = "Recent queues";
+
+/* Android */
+"Atrás" = "Back";
+"Automático" = "Automatic";
+"Carpeta de música" = "Music folder";
+"Claro" = "Light";
+"Oscuro" = "Dark";
+"Modo oscuro" = "Dark mode";
+"Tema" = "Theme";
+"Importar carpeta" = "Import folder";
+"No hay resultados para «%@»" = "No results for “%@”";
+"Automático (idioma del móvil)" = "Automatic (phone language)";
+"Guardada en la galería" = "Saved to gallery";
+"Guardar en la galería" = "Save to gallery";
+"¿Borrar esta canción del móvil?" = "Delete this song from your phone?";
+"Borrar del móvil" = "Delete from phone";

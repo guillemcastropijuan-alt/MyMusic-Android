@@ -426,3 +426,19 @@
 "Índigo" = "Índigo";
 "Última reproducción" = "Última reprodução";
 "Últimas colas" = "Últimas filas";
+
+/* Android */
+"Atrás" = "Voltar";
+"Automático" = "Automático";
+"Carpeta de música" = "Pasta de música";
+"Claro" = "Claro";
+"Oscuro" = "Escuro";
+"Modo oscuro" = "Modo escuro";
+"Tema" = "Tema";
+"Importar carpeta" = "Importar pasta";
+"No hay resultados para «%@»" = "Sem resultados para «%@»";
+"Automático (idioma del móvil)" = "Automático (idioma do telemóvel)";
+"Guardada en la galería" = "Guardada na galeria";
+"Guardar en la galería" = "Guardar na galeria";
+"¿Borrar esta canción del móvil?" = "Apagar esta música do telemóvel?";
+"Borrar del móvil" = "Apagar do telemóvel";

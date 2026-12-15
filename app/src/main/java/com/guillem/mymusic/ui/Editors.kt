@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -204,21 +205,28 @@ fun CompleteDataScreen() {
     ScreenFrame(t("Completar con internet"), false) { bottom ->
         LazyColumn(Modifier.fillMaxSize().background(palette.grouped), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
             item {
+                Group(footer = t("Busca la foto de cada artista en Deezer cuando lo ves en Artistas (si hay internet). Si sale una equivocada, en la página del artista puedes elegir otra o quitarla.")) {
+                    ToggleRow(t("Fotos de artistas"), com.guillem.mymusic.data.ArtistPhotoStore.autoDownload, Icons.Rounded.AccountCircle, Color(0xFF5856D6)) {
+                        com.guillem.mymusic.data.ArtistPhotoStore.setAuto(it)
+                    }
+                }
+            }
+            item {
                 Group(t("Qué buscar"), t("El número indica cuántas canciones no lo tienen. Solo se rellena lo que falta: nunca se cambia lo que ya tienes. Si algo sale mal, lo puedes corregir en «Editar etiquetas».")) {
-                    row(t("Letras"), Icons.Rounded.FormatQuote, Color(0xFFFF2D55), missing.lyrics, o.lyrics) { filler.setOptions(o.copy(lyrics = it)) }
+                    row(t("Letras"), Icons.Rounded.FormatQuote, Color(0xFFFF2D55), missing.lyrics, o.lyrics) { filler.changeOptions(o.copy(lyrics = it)) }
                     RowDivider(58.dp)
-                    row(t("Año"), Icons.Rounded.CalendarMonth, Color(0xFFFF9500), missing.year, o.year) { filler.setOptions(o.copy(year = it)) }
+                    row(t("Año"), Icons.Rounded.CalendarMonth, Color(0xFFFF9500), missing.year, o.year) { filler.changeOptions(o.copy(year = it)) }
                     RowDivider(58.dp)
-                    row(t("Género"), Icons.Rounded.Piano, Color(0xFFAF52DE), missing.genre, o.genre) { filler.setOptions(o.copy(genre = it)) }
+                    row(t("Género"), Icons.Rounded.Piano, Color(0xFFAF52DE), missing.genre, o.genre) { filler.changeOptions(o.copy(genre = it)) }
                     RowDivider(58.dp)
-                    row(t("Nº de pista"), Icons.Rounded.Numbers, Color(0xFF007AFF), missing.track, o.track) { filler.setOptions(o.copy(track = it)) }
+                    row(t("Nº de pista"), Icons.Rounded.Numbers, Color(0xFF007AFF), missing.track, o.track) { filler.changeOptions(o.copy(track = it)) }
                     RowDivider(58.dp)
-                    row(t("Carátula"), Icons.Rounded.Image, Color(0xFF34C759), missing.artwork, o.artwork) { filler.setOptions(o.copy(artwork = it)) }
+                    row(t("Carátula"), Icons.Rounded.Image, Color(0xFF34C759), missing.artwork, o.artwork) { filler.changeOptions(o.copy(artwork = it)) }
                 }
             }
             item {
                 Group(footer = t("Por defecto se saltan las canciones que ya se buscaron otra vez sin éxito, para que vaya más rápido.")) {
-                    ToggleRow(t("Reintentar las no encontradas"), o.retryNotFound) { if (!filler.isRunning) filler.setOptions(o.copy(retryNotFound = it)) }
+                    ToggleRow(t("Reintentar las no encontradas"), o.retryNotFound) { if (!filler.isRunning) filler.changeOptions(o.copy(retryNotFound = it)) }
                 }
             }
             item {

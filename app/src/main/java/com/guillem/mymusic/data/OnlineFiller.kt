@@ -70,7 +70,7 @@ object OnlineFiller {
     }
     private var lastITunes = 0L
 
-    fun setOptions(o: Options) {
+    fun changeOptions(o: Options) {
         options = o
         sp.edit().putString("onlineOptions", Store.json.encodeToString(Options.serializer(), o)).apply()
     }

@@ -426,3 +426,19 @@
 "Índigo" = "남색";
 "Última reproducción" = "마지막 재생";
 "Últimas colas" = "최근 대기열";
+
+/* Android */
+"Atrás" = "뒤로";
+"Automático" = "자동";
+"Carpeta de música" = "음악 폴더";
+"Claro" = "라이트";
+"Oscuro" = "다크";
+"Modo oscuro" = "다크 모드";
+"Tema" = "테마";
+"Importar carpeta" = "폴더 가져오기";
+"No hay resultados para «%@»" = "‘%@’에 대한 결과 없음";
+"Automático (idioma del móvil)" = "자동 (휴대폰 언어)";
+"Guardada en la galería" = "갤러리에 저장됨";
+"Guardar en la galería" = "갤러리에 저장";
+"¿Borrar esta canción del móvil?" = "이 노래를 휴대폰에서 삭제할까요?";
+"Borrar del móvil" = "휴대폰에서 삭제";

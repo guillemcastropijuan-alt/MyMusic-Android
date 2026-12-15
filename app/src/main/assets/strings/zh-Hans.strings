@@ -426,3 +426,19 @@
 "Índigo" = "靛蓝";
 "Última reproducción" = "上次播放";
 "Últimas colas" = "最近的队列";
+
+/* Android */
+"Atrás" = "返回";
+"Automático" = "自动";
+"Carpeta de música" = "音乐文件夹";
+"Claro" = "浅色";
+"Oscuro" = "深色";
+"Modo oscuro" = "深色模式";
+"Tema" = "主题";
+"Importar carpeta" = "导入文件夹";
+"No hay resultados para «%@»" = "没有“%@”的结果";
+"Automático (idioma del móvil)" = "自动（手机语言）";
+"Guardada en la galería" = "已保存到相册";
+"Guardar en la galería" = "保存到相册";
+"¿Borrar esta canción del móvil?" = "要从手机中删除这首歌吗？";
+"Borrar del móvil" = "从手机删除";

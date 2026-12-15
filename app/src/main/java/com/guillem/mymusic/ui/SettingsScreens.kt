@@ -25,6 +25,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -85,6 +87,8 @@ fun SettingsScreen() {
     SettingsList(t("Ajustes"), true) {
         item {
             Group(t("Apariencia"), t("Pestañas, apartados de Biblioteca, barra, gestos, buscador, letras y colores.")) {
+                ThemeRow()
+                RowDivider(58.dp)
                 SettingRow(t("Personalización"), Icons.Rounded.Brush, settings.accent.color, onClick = { router.push(tab, Screen.Customize) })
                 RowDivider(58.dp)
                 SettingRow(t("Idioma"), Icons.Rounded.Language, Color(0xFF007AFF), value = L.languageName(L.chosen), onClick = { languagePicker = true })
@@ -100,6 +104,8 @@ fun SettingsScreen() {
                 SettingRow(t("Álbumes, singles y artistas"), Icons.Rounded.LibraryMusic, Color(0xFF30B0C7), onClick = { router.push(tab, Screen.LibrarySettings) })
                 RowDivider(58.dp)
                 SettingRow(t("Completar con internet"), Icons.Rounded.CloudDownload, Color(0xFF007AFF), onClick = { router.push(tab, Screen.CompleteData) })
+                RowDivider(58.dp)
+                SettingRow(t("Frecuencia de las canciones"), Icons.Rounded.GraphicEq, Color(0xFFFF9500), onClick = { router.push(tab, Screen.SampleRates) })
                 RowDivider(58.dp)
                 SettingRow(t("Excluir"), Icons.Rounded.VisibilityOff, Color(0xFF8E8E93), value = if (library.excluded.isEmpty()) null else "${library.excluded.size}", onClick = { router.push(tab, Screen.Excluded) })
             }
@@ -250,6 +256,9 @@ fun CustomizeScreen() {
                 }
             }
             item {
+                Group(t("Tema")) { ThemeRow() }
+            }
+            item {
                 Group(t("Letras")) {
                     Box(Modifier.padding(16.dp)) { LyricsAppearanceControls() }
                 }
@@ -300,29 +309,6 @@ fun CustomizeScreen() {
             dismissButton = { TextButton(onClick = { locked = null }) { Text(t("Dejarlo cerrado")) } },
         )
     }
-}
-
-/** Ajustes › Reproducción */
-@Composable
-fun PlaybackSettingsScreen() {
-    val player = App.player
-    var speed by remember { mutableStateOf(false) }
-    SettingsList(t("Reproducción"), false) {
-        item {
-            Group(t("Reproducción"), t("Cambiar la velocidad no cambia el tono, y al revés. Útil para practicar o sacar una canción de oído.")) {
-                SettingRow(
-                    t("Velocidad y tono"), Icons.Rounded.Speed, Color(0xFF5856D6),
-                    value = String.format("%.2f×", player.playbackRate), onClick = { speed = true }
-                )
-            }
-        }
-        item {
-            Group(t("Temporizador"), t("Los últimos 15 segundos la música se va apagando en vez de cortarse de golpe.")) {
-                ToggleRow(t("Bajar el volumen poco a poco al final"), player.sleepFadeOut) { player.changeSleepFadeOut(it) }
-            }
-        }
-    }
-    if (speed) SpeedPitchSheet { speed = false }
 }
 
 /** Ajustes › Álbumes, singles y artistas */

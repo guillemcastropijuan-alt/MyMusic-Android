@@ -15,7 +15,7 @@ object L {
     val languages = listOf("", "es", "ca", "en", "pt", "de", "zh-Hans", "ko")
 
     fun languageName(code: String): String = when (code) {
-        "" -> t("Automático (idioma del iPhone)").replace("iPhone", "Android")
+        "" -> t("Automático (idioma del móvil)")
         "es" -> "Español"
         "ca" -> "Català"
         "en" -> "English"

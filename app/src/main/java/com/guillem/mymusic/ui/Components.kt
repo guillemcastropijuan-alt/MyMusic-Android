@@ -275,7 +275,7 @@ fun SongMenu(song: Song, expanded: Boolean, onDismiss: () -> Unit, onDelete: (()
         MenuItem(t("Editar etiquetas"), Icons.Rounded.Edit) { onDismiss(); router.tagEditor = listOf(song) }
         MenuItem(t("Cambiar carátula"), Icons.Rounded.Image) { onDismiss(); router.artworkEditor = listOf(song) }
         MenuItem(t("Ocultar de la biblioteca"), Icons.Rounded.VisibilityOff) { onDismiss(); library.setExcluded(listOf(song.id), true) }
-        if (onDelete != null) MenuItem(t("Borrar del iPhone").replace("iPhone", "móvil"), Icons.Rounded.Delete, destructive = true) { onDismiss(); onDelete() }
+        if (onDelete != null) MenuItem(t("Borrar del móvil"), Icons.Rounded.Delete, destructive = true) { onDismiss(); onDelete() }
     }
 }
 

@@ -202,7 +202,7 @@ fun SongListScreen(title: String, songs: List<Song>, emptyText: String = t("No h
         }
     }
     toDelete?.let { s ->
-        ConfirmDialog(t("¿Borrar esta canción del iPhone?").replace("iPhone", "móvil"), tf("Borrar «%@»", s.title), { toDelete = null }) {
+        ConfirmDialog(t("¿Borrar esta canción del móvil?"), tf("Borrar «%@»", s.title), { toDelete = null }) {
             App.library.delete(s)
         }
     }

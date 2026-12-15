@@ -431,3 +431,19 @@
 "Índigo" = "Índigo";
 "Última reproducción" = "Última reproducció";
 "Últimas colas" = "Últimes cues";
+
+/* Android */
+"Atrás" = "Enrere";
+"Automático" = "Automàtic";
+"Carpeta de música" = "Carpeta de música";
+"Claro" = "Clar";
+"Oscuro" = "Fosc";
+"Modo oscuro" = "Mode fosc";
+"Tema" = "Tema";
+"Importar carpeta" = "Importar carpeta";
+"No hay resultados para «%@»" = "No hi ha resultats per a «%@»";
+"Automático (idioma del móvil)" = "Automàtic (idioma del mòbil)";
+"Guardada en la galería" = "Desada a la galeria";
+"Guardar en la galería" = "Desa a la galeria";
+"¿Borrar esta canción del móvil?" = "Vols esborrar aquesta cançó del mòbil?";
+"Borrar del móvil" = "Esborra del mòbil";

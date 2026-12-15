@@ -155,6 +155,15 @@ class AppSettings(context: Context) {
     )
         private set
 
+    /** Tema: 0 = como el móvil, 1 = claro, 2 = oscuro */
+    var themeMode by mutableStateOf(sp.getInt("themeMode", 0))
+        private set
+
+    fun chooseTheme(mode: Int) {
+        themeMode = mode
+        sp.edit().putInt("themeMode", mode).apply()
+    }
+
     /** Qué tipo de artistas sale primero */
     var artistsAlbumFirst by mutableStateOf(sp.getBoolean("artistsAlbumFirst", true))
         private set

@@ -16,6 +16,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.common.audio.AudioProcessor
 import com.guillem.mymusic.App
 import com.guillem.mymusic.data.LibraryStore
 import com.guillem.mymusic.data.Paths
@@ -62,7 +68,16 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
 
     private val prefs = App.settings
 
-    val exo: ExoPlayer = ExoPlayer.Builder(context)
+    /** Procesadores de sonido (ecualizador e igualar volumen) del reproductor principal y del fundido */
+    private val mainFx = EqProcessor()
+    private val faderFx = EqProcessor()
+
+    private fun renderers(context: Context, fx: EqProcessor) = RenderersFactory { handler, _, audioListener, _, _ ->
+        val sink = DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf<AudioProcessor>(fx)).build()
+        arrayOf<Renderer>(MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, audioListener, sink))
+    }
+
+    val exo: ExoPlayer = ExoPlayer.Builder(context, renderers(context, mainFx))
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
             true
@@ -70,6 +85,31 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_LOCAL)
         .build()
+
+    /** Segundo reproductor: suena la siguiente canción mientras se funde con la que acaba */
+    private val fader: ExoPlayer = ExoPlayer.Builder(context, renderers(context, faderFx))
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
+        .build()
+
+    // Sonido (Ajustes › Reproducción)
+    var crossfadeSeconds by mutableFloatStateOf(prefs.getFloat("crossfadeSeconds", 0f))
+        private set
+    var gapless by mutableStateOf(prefs.getBool("gapless", true))
+        private set
+    var normalizeVolume by mutableStateOf(prefs.getBool("normalizeVolume", false))
+        private set
+    var eqSettings by mutableStateOf(
+        prefs.getString("eqSettings", "").takeIf { it.isNotEmpty() }?.let { runCatching { Store.json.decodeFromString(EQSettings.serializer(), it) }.getOrNull() } ?: EQSettings()
+    )
+        private set
+
+    private var sleepVolume = 1f
+    private var fading = false
+    private var fadeStart = 0L
+    private var fadeLength = 1L
+    private var handoffPending = false
+    private var handoffTarget = 0L
+    private var gapPausing = false
 
     // Cola que suena ahora
     var queue by mutableStateOf<List<Song>>(emptyList())
@@ -127,13 +167,35 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val i = exo.currentMediaItemIndex
                 if (i in queue.indices) index = i
+                val automatic = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                if (fading && automatic) {
+                    // Fin del fundido: el reproductor principal sigue donde va el segundo
+                    handoffTarget = fader.currentPosition + 60
+                    exo.seekTo(exo.currentMediaItemIndex, handoffTarget)
+                    handoffPending = true
+                    applyVolumes()
+                } else if (fading) cancelFade()
+                else if (automatic && !gapless && crossfadeSeconds == 0f && exo.playWhenReady) {
+                    // "Sin cortes" desactivado: un pequeño silencio entre canciones
+                    gapPausing = true
+                    exo.pause()
+                    App.scope.launch {
+                        delay(450)
+                        if (gapPausing) { gapPausing = false; exo.play() }
+                    }
+                }
+                updateTrackGain()
                 resetListenCounter()
+                com.guillem.mymusic.widget.NowPlayingWidget.refresh()
                 currentTime = exo.currentPosition / 1000.0
                 duration = current?.duration ?: 0.0
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                     if (sleepAfterSongFinished()) {
+                        gapPausing = false
+                        cancelFade()
                         exo.pause()
-                        exo.volume = 1f
+                        sleepVolume = 1f
+                        applyVolumes()
                     }
                 }
                 saveState()
@@ -150,7 +212,8 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
                     if (queue.isNotEmpty()) {
                         exo.seekTo(0, 0)
                         exo.pause()
-                        exo.volume = 1f
+                        sleepVolume = 1f
+                        cancelFade()
                     }
                 }
                 refreshPlaying()
@@ -169,6 +232,8 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
                 }
             }
         })
+        AudioFx.eq = eqSettings
+        AudioFx.eqVersion++
         applySpeed()
         App.scope.launch {
             while (true) {
@@ -179,7 +244,8 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
     }
 
     private fun refreshPlaying() {
-        isPlaying = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED && exo.playbackState != Player.STATE_IDLE
+        isPlaying = (exo.playWhenReady || gapPausing) && exo.playbackState != Player.STATE_ENDED && exo.playbackState != Player.STATE_IDLE
+        com.guillem.mymusic.widget.NowPlayingWidget.refresh()
     }
 
     // MARK: - Recordar dónde te quedaste
@@ -277,7 +343,10 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
         resetListenCounter()
         exo.setMediaItems(queue.map(::mediaItem), start, (position * 1000).toLong())
         exo.prepare()
-        exo.volume = if (sleepTimerActive) exo.volume else 1f
+        cancelFade()
+        if (!sleepTimerActive) sleepVolume = 1f
+        applyVolumes()
+        updateTrackGain()
         exo.playWhenReady = autoplay
         refreshPlaying()
     }
@@ -451,6 +520,8 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
 
     /** Salta a una posición de la cola */
     fun jump(position: Int) {
+        cancelFade()
+        gapPausing = false
         if (position !in queue.indices) return
         index = position
         exo.seekTo(position, 0)
@@ -488,11 +559,15 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
     }
 
     fun pause() {
+        cancelFade()
+        gapPausing = false
         exo.pause()
         saveState()
     }
 
     fun next() {
+        cancelFade()
+        gapPausing = false
         if (queue.isEmpty()) return
         when {
             index + 1 < queue.size -> exo.seekTo(index + 1, 0)
@@ -504,6 +579,8 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
     }
 
     fun previous() {
+        cancelFade()
+        gapPausing = false
         if (queue.isEmpty()) return
         when {
             currentTime > 3 -> seek(0.0)
@@ -516,6 +593,8 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
     }
 
     fun seek(seconds: Double) {
+        cancelFade()
+        gapPausing = false
         currentTime = seconds
         lastTick = seconds
         exo.seekTo((seconds * 1000).toLong())
@@ -579,7 +658,108 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
     }
 
     private fun applySpeed() {
-        exo.playbackParameters = PlaybackParameters(playbackRate, 2.0.pow(pitchSemitones / 12.0).toFloat())
+        val p = PlaybackParameters(playbackRate, 2.0.pow(pitchSemitones / 12.0).toFloat())
+        exo.playbackParameters = p
+        fader.playbackParameters = p
+    }
+
+    // MARK: - Sonido: fundido, sin cortes, ecualizador e igualar volumen
+
+    fun setCrossfade(seconds: Float) {
+        crossfadeSeconds = seconds.coerceIn(0f, 12f)
+        prefs.putFloat("crossfadeSeconds", crossfadeSeconds)
+        if (crossfadeSeconds == 0f) cancelFade()
+    }
+
+    fun changeGapless(v: Boolean) {
+        gapless = v
+        prefs.putBool("gapless", v)
+    }
+
+    fun changeNormalizeVolume(v: Boolean) {
+        normalizeVolume = v
+        prefs.putBool("normalizeVolume", v)
+        updateTrackGain()
+    }
+
+    fun changeEQ(s: EQSettings) {
+        eqSettings = s
+        AudioFx.eq = s
+        AudioFx.eqVersion++
+        prefs.putString("eqSettings", Store.json.encodeToString(EQSettings.serializer(), s))
+    }
+
+    private fun gainFor(song: Song?): Float = if (!normalizeVolume || song == null) 0f else LoudnessStore.gain(song) ?: 0f
+
+    /** Pone el volumen de la canción que suena y mide en segundo plano esta y la siguiente */
+    private fun updateTrackGain() {
+        val song = current
+        mainFx.trackGainDb = gainFor(song)
+        if (!normalizeVolume) return
+        val next = queue.getOrNull(index + 1)
+        App.scope.launch {
+            if (song != null && LoudnessStore.gain(song) == null) {
+                LoudnessStore.analyze(song)
+                if (current?.id == song.id) mainFx.trackGainDb = gainFor(song)
+            }
+            if (next != null) LoudnessStore.analyze(next)
+        }
+    }
+
+    private fun applyVolumes() {
+        if (fading && !handoffPending) {
+            val f = ((System.currentTimeMillis() - fadeStart).toFloat() / fadeLength).coerceIn(0f, 1f)
+            exo.volume = sleepVolume * (1f - f)
+            fader.volume = sleepVolume * f
+        } else if (handoffPending) {
+            exo.volume = 0f
+            fader.volume = sleepVolume
+        } else {
+            exo.volume = sleepVolume
+        }
+    }
+
+    private fun checkCrossfade(seconds: Double) {
+        if (handoffPending) {
+            // El principal ya está en su sitio: se apaga el segundo
+            if (exo.isPlaying && exo.currentPosition >= handoffTarget) {
+                handoffPending = false
+                fading = false
+                fader.stop()
+                fader.clearMediaItems()
+                applyVolumes()
+            }
+            return
+        }
+        if (fading) { applyVolumes(); return }
+        val cf = crossfadeSeconds
+        if (cf <= 0f || repeatMode == RepeatMode.one || duration < cf * 2.5) return
+        val next = when {
+            index + 1 < queue.size -> index + 1
+            repeatMode == RepeatMode.all && queue.size > 1 -> 0
+            else -> return
+        }
+        // No fundir si va a pararse aquí por el temporizador
+        if (sleepSongsLeft == 1) return
+        val remaining = (duration - seconds) / playbackRate
+        if (remaining > cf || remaining < 0.3) return
+        fading = true
+        fadeStart = System.currentTimeMillis()
+        fadeLength = (remaining * 1000).toLong().coerceAtLeast(300)
+        faderFx.trackGainDb = gainFor(queue[next])
+        fader.setMediaItem(mediaItem(queue[next]))
+        fader.volume = 0f
+        fader.prepare()
+        fader.play()
+    }
+
+    private fun cancelFade() {
+        if (!fading && !handoffPending) return
+        fading = false
+        handoffPending = false
+        fader.stop()
+        fader.clearMediaItems()
+        applyVolumes()
     }
 
     // MARK: - Temporizador para dormir
@@ -598,7 +778,8 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
     fun cancelSleepTimer() {
         sleepEnd = null
         sleepSongsLeft = null
-        exo.volume = 1f
+        sleepVolume = 1f
+        applyVolumes()
     }
 
     fun changeSleepFadeOut(v: Boolean) {
@@ -614,13 +795,14 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
             if (remaining <= 0) {
                 sleepEnd = null
                 pause()
-                exo.volume = 1f
+                sleepVolume = 1f
+                applyVolumes()
                 return
             }
-            if (sleepFadeOut && remaining < fade) exo.volume = maxOf(0.0, remaining / fade).toFloat()
+            if (sleepFadeOut && remaining < fade) { sleepVolume = maxOf(0.0, remaining / fade).toFloat(); applyVolumes() }
         } else if (sleepSongsLeft == 1 && sleepFadeOut && duration > fade * 2) {
             val remaining = duration - currentTime
-            if (remaining < fade) exo.volume = maxOf(0.0, remaining / fade).toFloat()
+            if (remaining < fade) { sleepVolume = maxOf(0.0, remaining / fade).toFloat(); applyVolumes() }
         }
     }
 
@@ -663,6 +845,7 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
         lastTick = seconds
         currentTime = seconds
         checkSleepTimer()
+        checkCrossfade(seconds)
         if (System.currentTimeMillis() - lastSave > 15_000) saveState()
     }
 }

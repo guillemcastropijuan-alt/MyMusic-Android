@@ -291,7 +291,7 @@ fun ShareCardsSheet(title: String, summary: StatsStore.Summary, onDismiss: () ->
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
         val ok = uri != null && context.contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } == true
-        Toast.makeText(context, if (ok) t("Guardada en Fotos").replace("Fotos", "Galería") else "Error", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, if (ok) t("Guardada en la galería") else "Error", Toast.LENGTH_SHORT).show()
     }
 
     fun share() = scope.launch {
@@ -336,7 +336,7 @@ fun ShareCardsSheet(title: String, summary: StatsStore.Summary, onDismiss: () ->
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AccentPill(t("Guardar en Fotos").replace("Fotos", "Galería"), Icons.Rounded.Download, Modifier.weight(1f)) { save() }
+                AccentPill(t("Guardar en la galería"), Icons.Rounded.Download, Modifier.weight(1f)) { save() }
                 AccentPill(t("Compartir"), Icons.Rounded.Share, Modifier.weight(1f)) { share() }
             }
         }

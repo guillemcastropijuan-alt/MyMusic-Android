@@ -258,6 +258,9 @@ private fun ScreenContent(screen: Screen) {
         Screen.Excluded -> ExcludedScreen()
         Screen.CompleteData -> CompleteDataScreen()
         Screen.Stats -> StatsScreen()
+        Screen.Equalizer -> EqualizerScreen()
+        Screen.SampleRates -> SampleRateScreen()
+        is Screen.SampleRateSongs -> SampleRateSongsScreen(screen.rate)
         is Screen.SmartListDetail -> SmartListScreen(screen.id)
     }
 }
