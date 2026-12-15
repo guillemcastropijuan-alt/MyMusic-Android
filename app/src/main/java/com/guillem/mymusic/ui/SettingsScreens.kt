@@ -287,7 +287,7 @@ fun CustomizeScreen() {
                                         Box(
                                             Modifier.size(34.dp).clip(CircleShape).background(c.color).clickable { settings.chooseAccent(c) },
                                             contentAlignment = Alignment.Center
-                                        ) { if (settings.accent == c) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                                        ) { if (settings.accent == c) Icon(Icons.Rounded.Check, null, tint = onColor(c.color), modifier = Modifier.size(18.dp)) }
                                     }
                                 }
                                 repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }

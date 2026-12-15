@@ -161,7 +161,7 @@ fun ArtworkEditorSheet(songs: List<Song>, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (songs.size == 1) t("Carátula de la canción") else t("Carátula del álbum"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            Box(Modifier.size(200.dp).shadow(12.dp, RoundedCornerShape(16.dp))) { Artwork(current, Modifier.size(200.dp), 16.dp) }
+            Box(Modifier.size(200.dp).shadow(12.dp, RoundedCornerShape(16.dp))) { Artwork(current, Modifier.size(200.dp), 16.dp, level = 2) }
             Text(if (songs.size == 1) songs.first().title else tf("%lld canciones", songs.size), fontWeight = FontWeight.SemiBold)
             AccentPill(t("Elegir foto"), Icons.Rounded.Photo, Modifier.fillMaxWidth()) {
                 pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

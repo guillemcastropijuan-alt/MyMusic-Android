@@ -9,7 +9,7 @@ import java.io.File
 
 /** Caché en memoria de las carátulas (y de su color principal) */
 object ArtworkCache {
-    private val cache = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt().coerceIn(24 shl 20, 96 shl 20)) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
     private val colors = HashMap<String, Color>()
@@ -25,6 +25,26 @@ object ArtworkCache {
 
     fun cached(key: String): Bitmap? = cache.get(key)
 
+    /**
+     * Carátula al tamaño en que se ve: 0 = listas (pequeña), 1 = cuadrícula, 2 = grande.
+     * Las pequeñas ocupan mucha menos memoria, así caben muchas más y las listas van fluidas.
+     */
+    fun sized(song: Song, level: Int): Bitmap? {
+        if (!song.hasArtwork) return null
+        if (level >= 2) return bitmap(song)
+        val key = song.id + "#" + level
+        cache.get(key)?.let { return it }
+        synchronized(this) { if (key in missing) return null }
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+            inSampleSize = if (level == 0) 2 else 1
+        }
+        val bmp = try { BitmapFactory.decodeFile(Paths.artworkFile(song.id).absolutePath, opts) } catch (_: Throwable) { null }
+        if (bmp == null) { synchronized(this) { missing.add(key) }; return null }
+        cache.put(key, bmp)
+        return bmp
+    }
+
     @Synchronized
     fun load(key: String, file: File): Bitmap? {
         cache.get(key)?.let { return it }
@@ -38,6 +58,8 @@ object ArtworkCache {
     @Synchronized
     fun remove(key: String) {
         cache.remove(key)
+        cache.remove("$key#0"); cache.remove("$key#1")
+        missing.remove("$key#0"); missing.remove("$key#1")
         colors.remove(key)
         missing.remove(key)
     }

@@ -406,7 +406,14 @@ class LibraryStore(private val context: Context) {
         return songs.filter { Text.contains(it.title, q) || Text.contains(it.artist, q) || Text.contains(it.album, q) }
     }
 
-    val recentlyAdded: List<Song> get() = songs.sortedByDescending { it.added }.take(200)
+    val recentlyAdded: List<Song>
+        get() {
+            val list = songs
+            recentCache?.let { if (it.first === list) return it.second }
+            val v = list.sortedByDescending { it.added }.take(200)
+            recentCache = list to v
+            return v
+        }
 
     val albums: List<Album>
         get() {
@@ -454,7 +461,15 @@ class LibraryStore(private val context: Context) {
         return value
     }
 
-    fun groups(kind: GroupKind): List<SongGroup> = when (kind) {
+    fun groups(kind: GroupKind): List<SongGroup> {
+        val v = cacheVersion
+        groupsCache[kind]?.let { if (it.first == v) return it.second }
+        val value = buildGroups(kind)
+        groupsCache[kind] = v to value
+        return value
+    }
+
+    private fun buildGroups(kind: GroupKind): List<SongGroup> = when (kind) {
         GroupKind.GENRE -> {
             val names = HashMap<String, String>()
             val byKey = HashMap<String, MutableList<Song>>()
@@ -484,15 +499,30 @@ class LibraryStore(private val context: Context) {
             }
     }
 
+    private var byIDCache: Pair<List<Song>, Map<String, Song>>? = null
+
+    /** Canciones por id (se calcula una vez por cada cambio de la biblioteca) */
+    private val byID: Map<String, Song>
+        get() {
+            val list = songs
+            byIDCache?.let { if (it.first === list) return it.second }
+            val m = list.associateBy { it.id }
+            byIDCache = list to m
+            return m
+        }
+
     fun songsIn(playlist: Playlist): List<Song> {
-        val byID = songs.associateBy { it.id }
-        return playlist.songIDs.mapNotNull { byID[it] }
+        val m = byID
+        return playlist.songIDs.mapNotNull { m[it] }
     }
 
     fun songsWithIDs(ids: List<String>): List<Song> {
-        val byID = songs.associateBy { it.id }
-        return ids.mapNotNull { byID[it] }
+        val m = byID
+        return ids.mapNotNull { m[it] }
     }
+
+    private val groupsCache = HashMap<GroupKind, Pair<Int, List<SongGroup>>>()
+    private var recentCache: Pair<List<Song>, List<Song>>? = null
 
     // MARK: - Playlists
 

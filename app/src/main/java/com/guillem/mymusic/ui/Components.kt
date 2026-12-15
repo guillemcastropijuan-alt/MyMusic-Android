@@ -128,7 +128,7 @@ fun tabIcon(tab: AppTab): ImageVector = when (tab) {
     AppTab.settings -> Icons.Rounded.Settings
 }
 
-val accent: Color @Composable get() = App.settings.accent.color
+val accent: Color @Composable get() = readableAccent(App.settings.accent.color, LocalPalette.current.dark)
 
 // MARK: - Carátulas
 
@@ -146,9 +146,9 @@ private fun rememberBitmap(key: String?, load: () -> android.graphics.Bitmap?): 
 
 /** Carátula cuadrada (o degradado con nota si no tiene) */
 @Composable
-fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
-    val key = song?.takeIf { it.hasArtwork }?.id
-    val bmp = rememberBitmap(key) { song?.let { ArtworkCache.bitmap(it) } }
+fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 8.dp, level: Int = 0) {
+    val key = song?.takeIf { it.hasArtwork }?.let { if (level >= 2) it.id else it.id + "#" + level }
+    val bmp = rememberBitmap(key) { song?.let { ArtworkCache.sized(it, level) } }
     Box(
         modifier
             .aspectRatio(1f)
@@ -191,7 +191,7 @@ fun PlaylistCover(playlist: Playlist, size: Dp) {
                     Row { Artwork(covers[0], Modifier.size(size / 2), 0.dp); Artwork(covers[1], Modifier.size(size / 2), 0.dp) }
                     Row { Artwork(covers[2], Modifier.size(size / 2), 0.dp); Artwork(covers[3], Modifier.size(size / 2), 0.dp) }
                 }
-            } else Artwork(covers.firstOrNull(), Modifier.size(size), 0.dp)
+            } else Artwork(covers.firstOrNull(), Modifier.size(size), 0.dp, level = if (size > 100.dp) 1 else 0)
         }
     }
 }
@@ -348,8 +348,9 @@ fun AccentPill(title: String, icon: ImageVector? = null, modifier: Modifier = Mo
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        val on = onColor(accent)
+        if (icon != null) { Icon(icon, null, tint = on, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(title, color = on, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     }
 }
 
@@ -359,7 +360,7 @@ fun IconTile(icon: ImageVector, color: Color, size: Dp = 30.dp) {
     Box(
         Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(color),
         contentAlignment = Alignment.Center
-    ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.58f)) }
+    ) { Icon(icon, null, tint = onColor(color), modifier = Modifier.size(size * 0.58f)) }
 }
 
 // MARK: - Barra de título y buscador
@@ -644,7 +645,6 @@ fun MiniPlayer(onOpen: () -> Unit) {
     val song = player.current ?: return
     val palette = LocalPalette.current
     val tint = artworkColor(song)
-    val progress = if (player.duration > 0) (player.currentTime / player.duration).toFloat().coerceIn(0f, 1f) else 0f
     Box(
         Modifier
             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -668,14 +668,23 @@ fun MiniPlayer(onOpen: () -> Unit) {
                 Icon(Icons.Rounded.SkipNext, null, modifier = Modifier.size(26.dp), tint = palette.primary)
             }
         }
+        MiniProgress(Modifier.align(Alignment.BottomStart), palette.primary)
+    }
+}
+
+/** Progreso del mini reproductor (solo esto se redibuja con el tiempo) */
+@Composable
+private fun MiniProgress(modifier: Modifier, color: Color) {
+    val player = App.player
+    val progress = if (player.duration > 0) (player.currentTime / player.duration).toFloat().coerceIn(0f, 1f) else 0f
+    run {
         Box(
-            Modifier
-                .align(Alignment.BottomStart)
+            modifier
                 .padding(start = 14.dp, end = 14.dp, bottom = 3.dp)
                 .fillMaxWidth(progress)
                 .height(2.dp)
                 .clip(CircleShape)
-                .background(palette.primary.copy(alpha = 0.7f))
+                .background(color.copy(alpha = 0.7f))
         )
     }
 }
@@ -694,7 +703,7 @@ fun artworkColor(song: Song?): Color {
 fun nowPlayingTopColor(): Color {
     val song = App.player.current
     val tint = if (App.settings.prefs.tintedPlayer) artworkColor(song) else Color(0xFF292929)
-    return androidx.compose.ui.graphics.lerp(Color.Black, tint, 0.85f)
+    return androidx.compose.ui.graphics.lerp(Color.Black, tint, 0.85f).forWhiteText()
 }
 
 // MARK: - Ajustes (filas agrupadas)
@@ -803,6 +812,6 @@ fun ArtistPhoto(name: String, fallback: Song?, size: Dp) {
     val bmp = rememberBitmap(key) { store.file(name).takeIf { it.exists() }?.let { ArtworkCache.load(store.cacheKey(name), it) } }
     Box(Modifier.size(size).clip(CircleShape)) {
         if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Artwork(fallback, Modifier.size(size), size / 2)
+        else Artwork(fallback, Modifier.size(size), size / 2, level = if (size > 100.dp) 2 else 0)
     }
 }

@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -357,6 +358,7 @@ private fun ShareCard(songs: Boolean, title: String, summary: StatsStore.Summary
         // Manchas de luz difuminadas para dar profundidad
         Box(Modifier.offset(160.dp, (-80).dp).size(260.dp).blur(60.dp).clip(CircleShape).background(white.copy(alpha = 0.22f)))
         Box(Modifier.offset((-110).dp, 400.dp).size(300.dp).blur(70.dp).clip(CircleShape).background(theme.colors.first().copy(alpha = 0.55f)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (theme.colors.first().luminance() > 0.4f) 0.28f else 0.12f)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f))))
 
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp)) {

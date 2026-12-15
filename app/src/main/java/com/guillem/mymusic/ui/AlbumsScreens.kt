@@ -177,7 +177,7 @@ fun AlbumCell(album: Album, modifier: Modifier = Modifier, onClick: () -> Unit) 
     val palette = LocalPalette.current
     Column(modifier.clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(10.dp))) {
-            Artwork(album.coverSong, Modifier.fillMaxWidth(), 10.dp)
+            Artwork(album.coverSong, Modifier.fillMaxWidth(), 10.dp, level = 1)
         }
         Spacer(Modifier.height(4.dp))
         Text(album.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.primary)
@@ -189,11 +189,14 @@ fun AlbumCell(album: Album, modifier: Modifier = Modifier, onClick: () -> Unit) 
 @Composable
 fun ColorHeader(song: Song?, content: @Composable () -> Unit) {
     val palette = LocalPalette.current
-    val tint = artworkColor(song)
+    val raw = artworkColor(song)
+    // En oscuro el texto es blanco: fondo oscuro. En claro el texto es negro: fondo claro.
+    val top = if (palette.dark) androidx.compose.ui.graphics.lerp(palette.background, raw, 0.75f).darkenTo(0.16f)
+    else androidx.compose.ui.graphics.lerp(palette.background, raw, 0.55f).lightenTo(0.5f)
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.75f), 0.55f to tint.copy(alpha = 0.35f), 1f to palette.background))
+            .background(Brush.verticalGradient(0f to top, 0.55f to androidx.compose.ui.graphics.lerp(top, palette.background, 0.5f), 1f to palette.background))
     ) { content() }
 }
 
@@ -233,7 +236,7 @@ fun AlbumDetailScreen(albumID: String) {
                 ColorHeader(album.coverSong) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.padding(top = 16.dp, bottom = 12.dp).size(230.dp).shadow(22.dp, RoundedCornerShape(14.dp))) {
-                            Artwork(album.coverSong, Modifier.size(230.dp), 14.dp)
+                            Artwork(album.coverSong, Modifier.size(230.dp), 14.dp, level = 2)
                         }
                         Text(album.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = palette.primary)
                         var artistMenu by remember { mutableStateOf(false) }

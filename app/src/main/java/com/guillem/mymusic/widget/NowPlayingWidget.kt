@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import com.guillem.mymusic.App
 import com.guillem.mymusic.MainActivity
 import com.guillem.mymusic.R
@@ -64,7 +65,11 @@ class NowPlayingWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.w_artist, song?.artist ?: t("No suena nada"))
                 if (art != null) views.setImageViewBitmap(R.id.w_art, Bitmap.createScaledBitmap(art, 240, 240, true))
                 else views.setImageViewResource(R.id.w_art, R.mipmap.ic_launcher)
-                views.setInt(R.id.w_bg, "setColorFilter", lerp(androidx.compose.ui.graphics.Color.Black, tint, 0.8f).toArgb())
+                views.setInt(R.id.w_bg, "setColorFilter", lerp(androidx.compose.ui.graphics.Color.Black, tint, 0.8f).let { c ->
+                    var x = c; var i = 0
+                    while (x.luminance() > 0.16f && i < 30) { x = lerp(x, androidx.compose.ui.graphics.Color.Black, 0.1f); i++ }
+                    x
+                }.toArgb())
                 views.setImageViewResource(R.id.w_play, if (player.isPlaying) R.drawable.ic_w_pause else R.drawable.ic_w_play)
                 views.setOnClickPendingIntent(R.id.w_prev, action(context, ACTION_PREV, 1))
                 views.setOnClickPendingIntent(R.id.w_play, action(context, ACTION_PLAY, 2))

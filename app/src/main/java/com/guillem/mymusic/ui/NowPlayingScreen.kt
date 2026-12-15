@@ -102,7 +102,8 @@ fun NowPlayingScreen() {
         }
         return
     }
-    val tint = if (prefs.tintedPlayer) artworkColor(song) else Color(0xFF292929)
+    // El fondo se oscurece lo justo para que el texto blanco se lea siempre
+    val tint = (if (prefs.tintedPlayer) artworkColor(song) else Color(0xFF292929)).forWhiteText()
     val favorite = library.isFavorite(song)
     var bigArtwork by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
@@ -116,7 +117,7 @@ fun NowPlayingScreen() {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(Color.Black, tint, 0.85f), tint.copy(alpha = 0.75f).compositeOver(Color.Black), Color.Black)))
+            .background(Brush.verticalGradient(listOf(nowPlayingTopColor(), tint.copy(alpha = 0.75f).compositeOver(Color.Black), Color.Black)))
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
             // De dónde viene la música
@@ -148,7 +149,7 @@ fun NowPlayingScreen() {
                                 }
                             }
                         }
-                ) { Artwork(song, Modifier.size(side), 16.dp) }
+                ) { Artwork(song, Modifier.size(side), 16.dp, level = 2) }
             }
 
             // Título y favorita
@@ -162,11 +163,11 @@ fun NowPlayingScreen() {
                     Modifier.size(44.dp).clip(CircleShape).background(white.copy(alpha = 0.12f)).clickable { library.toggleFavorite(song) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (favorite) accent else white.copy(alpha = 0.85f))
+                    Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (favorite) App.settings.accent.color.lightenTo(0.12f) else white.copy(alpha = 0.85f))
                 }
             }
 
-            ScrubBar(player.currentTime, player.duration, Modifier.padding(top = 18.dp)) { player.seek(it) }
+            PlayerScrub(Modifier.padding(top = 18.dp))
 
             // Controles principales
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +201,7 @@ fun NowPlayingScreen() {
 
     if (bigArtwork) Dialog(onDismissRequest = { bigArtwork = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black).clickable { bigArtwork = false }, contentAlignment = Alignment.Center) {
-            Artwork(song, Modifier.fillMaxWidth(), 0.dp)
+            Artwork(song, Modifier.fillMaxWidth(), 0.dp, level = 2)
         }
     }
     if (showSpeed) SpeedPitchSheet { showSpeed = false }
@@ -230,6 +231,13 @@ private fun SmallAction(icon: ImageVector, active: Boolean, onClick: () -> Unit)
     IconButton(onClick = onClick) {
         Icon(icon, null, tint = if (active) Color.White else Color.White.copy(alpha = 0.55f), modifier = Modifier.size(24.dp))
     }
+}
+
+/** La barra de tiempo lee la posición ella sola: así el resto de la pantalla no se redibuja 4 veces por segundo */
+@Composable
+private fun PlayerScrub(modifier: Modifier) {
+    val player = App.player
+    ScrubBar(player.currentTime, player.duration, modifier) { player.seek(it) }
 }
 
 /** Barra de tiempo que se ensancha al arrastrarla */

@@ -31,15 +31,8 @@ val LocalPalette = staticCompositionLocalOf {
 fun AppTheme(content: @Composable () -> Unit) {
     val system = isSystemInDarkTheme()
     val dark = when (App.settings.themeMode) { 1 -> false; 2 -> true; else -> system }
-    // Iconos de la barra de estado claros u oscuros según el fondo
-    val view = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.SideEffect {
-        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
-        val c = androidx.core.view.WindowCompat.getInsetsController(window, view)
-        c.isAppearanceLightStatusBars = !dark
-        c.isAppearanceLightNavigationBars = !dark
-    }
-    val accent = App.settings.accent.color
+
+    val accent = readableAccent(App.settings.accent.color, dark)
     val palette = if (dark) Palette(
         background = Color.Black,
         grouped = Color.Black,
@@ -74,7 +67,11 @@ fun AppTheme(content: @Composable () -> Unit) {
         surfaceContainer = palette.card, surfaceContainerHigh = Color(0xFFF2F2F7), surfaceContainerLow = palette.card,
         onSurfaceVariant = palette.secondary, secondary = accent, tertiary = accent,
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    // Todo el texto y los iconos sin color propio usan el del tema (antes salían negros también en oscuro)
+    MaterialTheme(colorScheme = scheme) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalPalette provides palette,
+            androidx.compose.material3.LocalContentColor provides palette.primary,
+        ) { content() }
     }
 }

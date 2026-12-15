@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -103,6 +104,18 @@ fun Root() {
     val miniAlpha = if (nowIndex < 0) 1f else abs(position - nowIndex).coerceIn(0f, 1f)
 
     val topColor = if (router.tab == AppTab.nowPlaying && player.current != null) nowPlayingTopColor() else palette.background
+    // Iconos de la barra de estado (hora, batería) siempre visibles sobre el fondo de arriba
+    val view = androidx.compose.ui.platform.LocalView.current
+    val lightTop = topColor.luminance() > 0.42f
+    val lightBottom = !palette.dark
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window
+        if (window != null) {
+            val c = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            c.isAppearanceLightStatusBars = lightTop
+            c.isAppearanceLightNavigationBars = lightBottom
+        }
+    }
 
     CompositionLocalProvider(LocalRouter provides router) {
         Column(
@@ -274,7 +287,7 @@ private fun ScreenContent(screen: Screen) {
 @Composable
 private fun TabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect: (AppTab) -> Unit) {
     val palette = LocalPalette.current
-    val accent = App.settings.accent.color
+    val brand = accent
     val labels = App.settings.prefs.showTabLabels
     Column(
         Modifier
@@ -295,12 +308,12 @@ private fun TabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect:
                 ) {
                     Icon(
                         tabIcon(tab), contentDescription = tab.title,
-                        tint = if (selected) accent else palette.secondary,
+                        tint = if (selected) brand else palette.secondary,
                         modifier = Modifier.size(if (labels) 25.dp else 28.dp)
                     )
                     if (labels) Text(
                         tab.title, fontSize = 10.sp, fontWeight = FontWeight.Medium,
-                        color = if (selected) accent else palette.secondary,
+                        color = if (selected) brand else palette.secondary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }

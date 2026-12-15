@@ -8,8 +8,13 @@ object Text {
     private val collator: Collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
     private val marks = Regex("\\p{Mn}+")
 
-    fun fold(s: String): String =
-        marks.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase()
+    private val folded = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Sin tildes y en minúsculas (se recuerda: buscar repite siempre los mismos textos) */
+    fun fold(s: String): String = folded[s] ?: marks.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase().also {
+        if (folded.size > 50_000) folded.clear()
+        folded[s] = it
+    }
 
     /** Contiene (sin tildes ni mayúsculas) */
     fun contains(haystack: String, needle: String): Boolean =
