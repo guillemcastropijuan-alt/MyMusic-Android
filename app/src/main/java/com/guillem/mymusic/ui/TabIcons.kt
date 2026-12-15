@@ -46,23 +46,22 @@ object TabIcons {
     val guitar: ImageVector by lazy {
         ImageVector.Builder("guitar", 24.dp, 24.dp, 24f, 24f).apply {
             path(fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd) {
-                // Cuerpo: parte baja grande y parte alta pequeña
-                moveTo(9.2f, 10.2f)
-                arcTo(3.6f, 3.6f, 0f, false, true, 14.6f, 12.4f)
-                arcTo(4.9f, 4.9f, 0f, true, true, 4.6f, 18.6f)
-                arcTo(4.9f, 4.9f, 0f, false, true, 9.2f, 10.2f)
+                // Cuerpo: parte alta pequeña y parte baja grande
+                moveTo(9.52f, 11.73f)
+                arcTo(3.4f, 3.4f, 0f, true, true, 13.27f, 15.48f)
+                arcTo(5.0f, 5.0f, 0f, true, true, 9.52f, 11.73f)
                 close()
                 // Boca (agujero)
-                moveTo(8.6f, 15.4f)
-                arcTo(1.5f, 1.5f, 0f, true, false, 11.6f, 15.4f)
-                arcTo(1.5f, 1.5f, 0f, true, false, 8.6f, 15.4f)
+                moveTo(8.9f, 15.8f)
+                arcTo(1.6f, 1.6f, 0f, true, false, 12.1f, 15.8f)
+                arcTo(1.6f, 1.6f, 0f, true, false, 8.9f, 15.8f)
                 close()
             }
             path(fill = SolidColor(Color.Black)) {
                 // Mástil
-                moveTo(11.4f, 13.2f); lineTo(18.6f, 6.0f); lineTo(19.9f, 7.3f); lineTo(12.7f, 14.5f); close()
+                moveTo(12.2f, 13.2f); lineTo(19.0f, 6.4f); lineTo(20.1f, 7.5f); lineTo(13.3f, 14.3f); close()
                 // Clavijero
-                moveTo(18.0f, 4.0f); lineTo(20.0f, 2.0f); lineTo(22.0f, 4.0f); lineTo(20.0f, 6.0f); lineTo(19.6f, 6.7f); lineTo(17.3f, 4.4f); close()
+                moveTo(18.3f, 4.3f); lineTo(20.3f, 2.3f); lineTo(22.2f, 4.2f); lineTo(20.2f, 6.2f); lineTo(19.9f, 6.8f); lineTo(17.7f, 4.9f); close()
             }
         }.build()
     }
