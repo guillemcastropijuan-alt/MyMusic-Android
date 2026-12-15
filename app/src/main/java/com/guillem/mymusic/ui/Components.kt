@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -270,6 +272,8 @@ fun SongMenu(song: Song, expanded: Boolean, onDismiss: () -> Unit, onDelete: (()
         MenuItem(t("Reproducir a continuación"), Icons.AutoMirrored.Rounded.PlaylistPlay) { onDismiss(); player.playNext(song) }
         MenuItem(t("Añadir a la cola"), Icons.AutoMirrored.Rounded.QueueMusic) { onDismiss(); player.addToQueue(song) }
         MenuItem(t("Añadir o quitar de playlist"), Icons.AutoMirrored.Rounded.PlaylistAdd) { onDismiss(); router.addToPlaylist = listOf(song.id) }
+        MenuItem(t("Editar etiquetas"), Icons.Rounded.Edit) { onDismiss(); router.tagEditor = listOf(song) }
+        MenuItem(t("Cambiar carátula"), Icons.Rounded.Image) { onDismiss(); router.artworkEditor = listOf(song) }
         MenuItem(t("Ocultar de la biblioteca"), Icons.Rounded.VisibilityOff) { onDismiss(); library.setExcluded(listOf(song.id), true) }
         if (onDelete != null) MenuItem(t("Borrar del iPhone").replace("iPhone", "móvil"), Icons.Rounded.Delete, destructive = true) { onDismiss(); onDelete() }
     }
@@ -788,3 +792,17 @@ fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, ic
 }
 
 val ContentBorder = Modifier.border(0.5.dp, Color(0x14FFFFFF), RoundedCornerShape(8.dp))
+
+/** Foto del artista; mientras no hay, la carátula de una de sus canciones */
+@Composable
+fun ArtistPhoto(name: String, fallback: Song?, size: Dp) {
+    val store = com.guillem.mymusic.data.ArtistPhotoStore
+    val v = store.version
+    androidx.compose.runtime.LaunchedEffect(name) { store.request(name) }
+    val key = store.cacheKey(name) + "#" + v
+    val bmp = rememberBitmap(key) { store.file(name).takeIf { it.exists() }?.let { ArtworkCache.load(store.cacheKey(name), it) } }
+    Box(Modifier.size(size).clip(CircleShape)) {
+        if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Artwork(fallback, Modifier.size(size), size / 2)
+    }
+}

@@ -28,6 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -105,6 +108,8 @@ fun NowPlayingScreen() {
     var showSpeed by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(App.settings.getBool("showLyrics", false)) }
+    fun toggleLyrics() { showLyrics = !showLyrics; App.settings.putBool("showLyrics", showLyrics) }
     val scale by animateFloatAsState(if (player.isPlaying) 1f else 0.86f, spring(dampingRatio = 0.6f), label = "art")
     val white = Color.White
 
@@ -123,8 +128,10 @@ fun NowPlayingScreen() {
                 Text(player.activeQueueName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = white, maxLines = 1)
             }
 
-            // Carátula
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
+            // Carátula o letra
+            if (showLyrics) Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+                LyricsPanel(song) { toggleLyrics() }
+            } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
                 val side = minOf(maxWidth, maxHeight)
                 Box(
                     Modifier
@@ -134,7 +141,8 @@ fun NowPlayingScreen() {
                         .pointerInput(prefs.artworkTap) {
                             detectTapGestures {
                                 when (prefs.artworkTap) {
-                                    ArtworkTapAction.nothing, ArtworkTapAction.lyrics -> {}
+                                    ArtworkTapAction.nothing -> {}
+                                    ArtworkTapAction.lyrics -> toggleLyrics()
                                     ArtworkTapAction.artwork -> bigArtwork = true
                                     ArtworkTapAction.playPause -> player.togglePlayPause()
                                 }
@@ -171,6 +179,7 @@ fun NowPlayingScreen() {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SmallAction(Icons.Rounded.Shuffle, player.isShuffled) { player.toggleShuffle() }
                 SmallAction(if (player.repeatMode == RepeatMode.one) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, player.repeatMode != RepeatMode.off) { player.cycleRepeat() }
+                SmallAction(Icons.Rounded.FormatQuote, showLyrics) { toggleLyrics() }
                 SmallAction(Icons.Rounded.Speed, player.playbackRate != 1f || player.pitchSemitones != 0f) { showSpeed = true }
                 Box {
                     Box {
@@ -180,6 +189,8 @@ fun NowPlayingScreen() {
                     DropdownMenu(menu, { menu = false }) {
                         MenuItem(t("Añadir o quitar de playlist"), Icons.AutoMirrored.Rounded.PlaylistAdd) { menu = false; router.addToPlaylist = listOf(song.id) }
                         MenuItem(t("Velocidad y tono"), Icons.Rounded.Speed) { menu = false; showSpeed = true }
+                        MenuItem(t("Editar etiquetas"), Icons.Rounded.Edit) { menu = false; router.tagEditor = listOf(song) }
+                        MenuItem(t("Cambiar carátula"), Icons.Rounded.Image) { menu = false; router.artworkEditor = listOf(song) }
                         MenuItem(if (player.sleepTimerActive) t("Temporizador (activo)") else t("Temporizador"), Icons.Rounded.Bedtime) { menu = false; showSleep = true }
                     }
                 }

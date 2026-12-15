@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
@@ -88,6 +89,7 @@ fun LibraryScreen() {
     val gap = LocalMiniGap.current
     var showNew by remember { mutableStateOf(false) }
     var deleteID by remember { mutableStateOf<String?>(null) }
+    var newSmart by remember { mutableStateOf(false) }
 
     ScreenFrame(t("Biblioteca"), true) { bottom ->
         LazyColumn(Modifier.fillMaxSize().background(palette.grouped), contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
@@ -116,6 +118,8 @@ fun LibraryScreen() {
                     RowDivider(58.dp)
                     SettingRow(t("Reproducidas recientemente"), Icons.Rounded.History, Color(0xFFFF9500), onClick = { router.push(tab, Screen.SongList(SongListKind.recentlyPlayed)) })
                     RowDivider(58.dp)
+                    SettingRow(t("Más reproducidas"), Icons.Rounded.LocalFireDepartment, Color(0xFFAF52DE), onClick = { router.push(tab, Screen.Stats) })
+                    RowDivider(58.dp)
                     SettingRow(t("No reproducidas"), Icons.Rounded.MusicOff, Color(0xFF8E8E93), onClick = { router.push(tab, Screen.SongList(SongListKind.notPlayed)) })
                 }
             }
@@ -129,8 +133,19 @@ fun LibraryScreen() {
                     SettingRow(t("Nueva lista"), titleColor = accent, onClick = { showNew = true })
                 }
             }
+            item {
+                Group(t("Listas inteligentes")) {
+                    library.smartLists.forEachIndexed { i, l ->
+                        if (i > 0) RowDivider(58.dp)
+                        SettingRow(l.name, Icons.Rounded.AutoAwesome, Color(0xFF5856D6), onClick = { router.push(tab, Screen.SmartListDetail(l.id)) })
+                    }
+                    if (library.smartLists.isNotEmpty()) RowDivider()
+                    SettingRow(t("Nueva lista inteligente"), titleColor = accent, onClick = { newSmart = true })
+                }
+            }
         }
     }
+    if (newSmart) SmartListEditor(com.guillem.mymusic.data.SmartList()) { newSmart = false }
     if (showNew) TextInputDialog(t("Nueva lista"), confirm = t("Crear"), onDismiss = { showNew = false }) { library.createPlaylist(it) }
     deleteID?.let { id ->
         ConfirmDialog(t("Borrar lista") + "?", t("Borrar lista"), { deleteID = null }) { library.deletePlaylist(id) }

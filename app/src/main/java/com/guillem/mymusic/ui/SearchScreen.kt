@@ -138,7 +138,7 @@ fun SearchScreen() {
                             Modifier.fillMaxWidth().clickable { rememberSearch(q); router.push(tab, Screen.ArtistDetail(a.id, false)) }.padding(horizontal = 16.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.size(40.dp).clip(CircleShape)) { Artwork(a.coverSong, Modifier.size(40.dp), 20.dp) }
+                            ArtistPhoto(a.name, a.coverSong, 40.dp)
                             Spacer(Modifier.width(12.dp))
                             Text(a.name, fontSize = 16.sp, maxLines = 1)
                         }

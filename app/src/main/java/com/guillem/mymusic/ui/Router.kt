@@ -31,6 +31,9 @@ sealed interface Screen {
     data object LibrarySettings : Screen { override val key get() = "librarySettings" }
     data object ArtistExceptions : Screen { override val key get() = "exceptions" }
     data object Excluded : Screen { override val key get() = "excluded" }
+    data object CompleteData : Screen { override val key get() = "complete" }
+    data object Stats : Screen { override val key get() = "stats" }
+    data class SmartListDetail(val id: String) : Screen { override val key get() = "smart:$id" }
 }
 
 enum class SongListKind { singles, favorites, recentlyAdded, recentlyPlayed, notPlayed }
@@ -47,6 +50,8 @@ class Router {
     // Hojas que se abren desde cualquier sitio
     var addToPlaylist by mutableStateOf<List<String>?>(null)
     var songInfo by mutableStateOf<Song?>(null)
+    var tagEditor by mutableStateOf<List<Song>?>(null)
+    var artworkEditor by mutableStateOf<List<Song>?>(null)
 
     fun push(tab: AppTab, screen: Screen) {
         val stack = stacks.getValue(tab)

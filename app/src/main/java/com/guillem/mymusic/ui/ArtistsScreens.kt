@@ -1,6 +1,18 @@
 package com.guillem.mymusic.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Photo
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.guillem.mymusic.data.ArtistPhotoStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +87,7 @@ fun ArtistsScreen(isRoot: Boolean) {
                     Modifier.fillMaxWidth().clickable { router.push(tab, Screen.ArtistDetail(a.id, albumArtists)) }.padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(52.dp).clip(CircleShape)) { Artwork(a.coverSong, Modifier.size(52.dp), 26.dp) }
+                    ArtistPhoto(a.name, a.coverSong, 52.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(a.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.primary)
@@ -87,6 +99,7 @@ fun ArtistsScreen(isRoot: Boolean) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ArtistDetailScreen(artistID: String, albumArtists: Boolean) {
     val library = App.library
@@ -100,6 +113,11 @@ fun ArtistDetailScreen(artistID: String, albumArtists: Boolean) {
         ScreenFrame(t("Artista"), false) { EmptyState(t("Artista no encontrado"), icon = Icons.Rounded.Person) }
         return
     }
+    val context = LocalContext.current
+    var photoTarget by remember { mutableStateOf("") }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let { ArtistPhotoStore.setCustom(it, photoTarget) }
+    }
     val singles = artist.songs.filter { library.isSingle(it) }
     val columns = 3
 
@@ -108,8 +126,20 @@ fun ArtistDetailScreen(artistID: String, albumArtists: Boolean) {
             item(key = "header") {
                 ColorHeader(artist.coverSong) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.padding(top = 20.dp, bottom = 10.dp).size(170.dp).shadow(20.dp, CircleShape).clip(CircleShape)) {
-                            Artwork(artist.coverSong, Modifier.size(170.dp), 85.dp)
+                        var photoMenu by remember { mutableStateOf(false) }
+                        Box(Modifier.padding(top = 20.dp, bottom = 10.dp)) {
+                            Box(Modifier.shadow(20.dp, CircleShape).combinedClickable(onClick = {}, onLongClick = { photoMenu = true })) {
+                                ArtistPhoto(artist.name, artist.coverSong, 170.dp)
+                            }
+                            DropdownMenu(photoMenu, { photoMenu = false }) {
+                                MenuItem(t("Elegir foto"), Icons.Rounded.Photo) {
+                                    photoMenu = false
+                                    photoTarget = artist.name
+                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
+                                MenuItem(t("Buscar en internet"), Icons.Rounded.Refresh) { photoMenu = false; ArtistPhotoStore.searchAgain(artist.name) }
+                                MenuItem(t("Quitar foto"), Icons.Rounded.Delete, destructive = true) { photoMenu = false; ArtistPhotoStore.remove(artist.name) }
+                            }
                         }
                         Text(artist.name, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, color = palette.primary)
                         Text(artistSubtitle(artist), fontSize = 13.sp, color = palette.secondary)

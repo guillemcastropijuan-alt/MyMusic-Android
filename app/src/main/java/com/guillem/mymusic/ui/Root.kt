@@ -168,6 +168,8 @@ fun Root() {
         // Hojas que se abren desde cualquier pantalla
         router.addToPlaylist?.let { ids -> AddToPlaylistSheet(ids) { router.addToPlaylist = null } }
         router.songInfo?.let { song -> SongInfoSheet(song) { router.songInfo = null } }
+        router.tagEditor?.let { songs -> TagEditorSheet(songs) { router.tagEditor = null } }
+        router.artworkEditor?.let { songs -> ArtworkEditorSheet(songs) { router.artworkEditor = null } }
     }
 }
 
@@ -254,6 +256,9 @@ private fun ScreenContent(screen: Screen) {
         Screen.LibrarySettings -> LibrarySettingsScreen()
         Screen.ArtistExceptions -> ArtistExceptionsScreen()
         Screen.Excluded -> ExcludedScreen()
+        Screen.CompleteData -> CompleteDataScreen()
+        Screen.Stats -> StatsScreen()
+        is Screen.SmartListDetail -> SmartListScreen(screen.id)
     }
 }
 

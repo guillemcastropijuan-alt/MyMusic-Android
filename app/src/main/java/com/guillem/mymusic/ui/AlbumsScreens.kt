@@ -28,6 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -213,7 +216,16 @@ fun AlbumDetailScreen(albumID: String) {
     val albumArtistIDs = library.artists(true).map { it.id }.toSet()
     fun matches(s: Song) = query.isEmpty() || TextUtil.contains(s.title, query) || TextUtil.contains(s.artist, query)
 
-    ScreenFrame(album.name, false, SearchPlace.albumDetail, query, { query = it }, t("Buscar en este álbum")) { bottom ->
+    var editMenu by remember { mutableStateOf(false) }
+    ScreenFrame(album.name, false, SearchPlace.albumDetail, query, { query = it }, t("Buscar en este álbum"), actions = {
+        Box {
+            IconButton(onClick = { editMenu = true }) { Icon(Icons.Rounded.Edit, t("Editar álbum"), tint = accent) }
+            DropdownMenu(editMenu, { editMenu = false }) {
+                MenuItem(t("Editar etiquetas"), Icons.Rounded.Sell) { editMenu = false; router.tagEditor = album.songs }
+                MenuItem(t("Cambiar carátula del álbum"), Icons.Rounded.Image) { editMenu = false; router.artworkEditor = album.songs }
+            }
+        }
+    }) { bottom ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
             item(key = "header") {
                 ColorHeader(album.coverSong) {

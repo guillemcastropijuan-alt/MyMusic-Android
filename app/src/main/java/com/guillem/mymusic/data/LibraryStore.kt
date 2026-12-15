@@ -282,6 +282,24 @@ class LibraryStore(private val context: Context) {
         reload(ids)
     }
 
+    /**
+     * Borrar la carátula (la que sea: tuya, del archivo o de internet). La de internet queda
+     * apuntada para que al volver a buscar no salga la misma.
+     */
+    suspend fun deleteArtwork(ids: List<String>) {
+        withContext(Dispatchers.IO) {
+            for (id in ids) {
+                val src = Paths.onlineArtworkSource(id)
+                if (src.exists()) OnlineFiller.reject(src.readText())
+                Paths.onlineArtworkFile(id).delete()
+                src.delete()
+                Paths.customArtworkFile(id).delete()
+                Paths.deletedArtworkMarker(id).writeText("")
+            }
+        }
+        reload(ids)
+    }
+
     /** Volver a la carátula del archivo */
     suspend fun removeCustomArtwork(ids: List<String>) {
         for (id in ids) {
@@ -292,6 +310,21 @@ class LibraryStore(private val context: Context) {
     }
 
     fun hasCustomArtwork(ids: List<String>) = ids.any { Paths.customArtworkFile(it).exists() }
+
+    // MARK: - Listas inteligentes
+
+    var smartLists by mutableStateOf(Store.load<List<SmartList>>(Paths.smartListsFile) ?: emptyList())
+        private set
+
+    fun saveSmartList(list: SmartList) {
+        smartLists = if (smartLists.any { it.id == list.id }) smartLists.map { if (it.id == list.id) list else it } else smartLists + list
+        Store.save(Paths.smartListsFile, smartLists)
+    }
+
+    fun deleteSmartList(id: String) {
+        smartLists = smartLists.filter { it.id != id }
+        Store.save(Paths.smartListsFile, smartLists)
+    }
 
     // MARK: - Singles
 
