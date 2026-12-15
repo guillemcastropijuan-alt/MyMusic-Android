@@ -59,6 +59,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -242,26 +255,50 @@ fun QueueScreen() {
     }
 }
 
-/** Deslizar a la derecha para quitar de la cola */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Deslizar a la derecha (de izquierda a derecha) para quitar de la cola.
+ * Hacia la izquierda no se queda el gesto: pasa a la barra y cambia de pestaña.
+ */
 @Composable
 private fun SwipeToRemove(key: String, onRemove: () -> Unit, content: @Composable () -> Unit) {
     val remove = rememberUpdatedState(onRemove)
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        if (v == SwipeToDismissBoxValue.StartToEnd) { remove.value(); true } else false
-    })
-    LaunchedEffect(state.currentValue) {
-        if (state.currentValue != SwipeToDismissBoxValue.Settled) state.snapTo(SwipeToDismissBoxValue.Settled)
+    val offset = remember(key) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth.toFloat()
+        if (offset.value > 0f) Box(
+            Modifier.matchParentSize().background(Color(0xFFFF3B30)).padding(start = 24.dp),
+            contentAlignment = Alignment.CenterStart
+        ) { Icon(Icons.Rounded.RemoveCircleOutline, t("Quitar"), tint = Color.White) }
+        Box(
+            Modifier
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .pointerInput(key) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var towardsRight = false
+                        val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                            // Solo se queda el gesto si va hacia la derecha
+                            if (over > 0f) { towardsRight = true; change.consume() }
+                        }
+                        if (start != null && towardsRight) {
+                            horizontalDrag(start.id) { change ->
+                                val dx = change.positionChange().x
+                                change.consume()
+                                scope.launch { offset.snapTo((offset.value + dx).coerceAtLeast(0f)) }
+                            }
+                            scope.launch {
+                                if (offset.value > width * 0.35f) {
+                                    offset.animateTo(width, tween(160))
+                                    remove.value()
+                                    offset.snapTo(0f)
+                                } else offset.animateTo(0f, spring(dampingRatio = 0.7f))
+                            }
+                        }
+                    }
+                }
+        ) { content() }
     }
-    SwipeToDismissBox(
-        state = state,
-        enableDismissFromEndToStart = false,
-        backgroundContent = {
-            Box(Modifier.fillMaxSize().background(Color(0xFFFF3B30)).padding(start = 24.dp), contentAlignment = Alignment.CenterStart) {
-                Icon(Icons.Rounded.RemoveCircleOutline, t("Quitar"), tint = Color.White)
-            }
-        }
-    ) { content() }
 }
 
 /** Fila de la cola: ≡ para arrastrar, carátula, título / artista / álbum, duración y ⋯ */

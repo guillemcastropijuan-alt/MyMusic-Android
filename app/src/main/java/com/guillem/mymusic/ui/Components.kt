@@ -117,16 +117,7 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-fun tabIcon(tab: AppTab): ImageVector = when (tab) {
-    AppTab.queue -> Icons.AutoMirrored.Rounded.ViewList
-    AppTab.nowPlaying -> Icons.Rounded.PlayCircle
-    AppTab.albums -> Icons.Rounded.LibraryMusic
-    AppTab.artists -> Icons.Rounded.Mic
-    AppTab.genres -> Icons.Rounded.Piano
-    AppTab.lists -> Icons.AutoMirrored.Rounded.QueueMusic
-    AppTab.search -> Icons.Rounded.Search
-    AppTab.settings -> Icons.Rounded.Settings
-}
+fun tabIcon(tab: AppTab): ImageVector = TabIcons.forTab(tab)
 
 val accent: Color @Composable get() = readableAccent(App.settings.accent.color, LocalPalette.current.dark)
 

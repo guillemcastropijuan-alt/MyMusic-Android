@@ -45,6 +45,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -306,11 +307,7 @@ private fun TabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect:
                         .padding(top = 7.dp, bottom = if (labels) 5.dp else 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        tabIcon(tab), contentDescription = tab.title,
-                        tint = if (selected) brand else palette.secondary,
-                        modifier = Modifier.size(if (labels) 25.dp else 28.dp)
-                    )
+                    BouncyTabIcon(tab, selected, if (selected) brand else palette.secondary, if (labels) 25.dp else 28.dp)
                     if (labels) Text(
                         tab.title, fontSize = 10.sp, fontWeight = FontWeight.Medium,
                         color = if (selected) brand else palette.secondary,
@@ -321,4 +318,33 @@ private fun TabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect:
         }
         if (atTop) HorizontalDivider(color = palette.separator, thickness = 0.5.dp)
     }
+}
+
+/** Icono de pestaña que rebota al seleccionarla (se encoge y salta, como en iPhone) */
+@Composable
+private fun BouncyTabIcon(tab: AppTab, selected: Boolean, tint: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp) {
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val lift = remember { androidx.compose.animation.core.Animatable(0f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(selected) {
+        if (first) { first = false; return@LaunchedEffect }
+        if (!selected) return@LaunchedEffect
+        launch {
+            lift.animateTo(-5f, androidx.compose.animation.core.tween(110))
+            lift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 500f))
+        }
+        scale.animateTo(0.78f, androidx.compose.animation.core.tween(90))
+        scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 600f))
+    }
+    val animatedTint by androidx.compose.animation.animateColorAsState(tint, androidx.compose.animation.core.tween(180), label = "tint")
+    Icon(
+        tabIcon(tab), contentDescription = tab.title, tint = animatedTint,
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                translationY = lift.value * density
+            }
+    )
 }
