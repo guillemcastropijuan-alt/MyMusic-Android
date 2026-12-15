@@ -601,7 +601,7 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
         exo.volume = 1f
     }
 
-    fun setSleepFadeOut(v: Boolean) {
+    fun changeSleepFadeOut(v: Boolean) {
         sleepFadeOut = v
         prefs.putBool("sleepFadeOut", v)
     }

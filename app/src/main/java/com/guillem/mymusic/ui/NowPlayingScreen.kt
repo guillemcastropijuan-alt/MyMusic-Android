@@ -360,7 +360,7 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
             }
             item {
                 Group(footer = t("Los últimos 15 segundos la música se va apagando en vez de cortarse de golpe.")) {
-                    ToggleRow(t("Bajar el volumen poco a poco al final"), player.sleepFadeOut) { player.setSleepFadeOut(it) }
+                    ToggleRow(t("Bajar el volumen poco a poco al final"), player.sleepFadeOut) { player.changeSleepFadeOut(it) }
                 }
             }
         }

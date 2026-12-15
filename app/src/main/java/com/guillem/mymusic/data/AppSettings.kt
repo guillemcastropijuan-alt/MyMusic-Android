@@ -166,12 +166,12 @@ class AppSettings(context: Context) {
         sp.edit().putString("designPrefs", Store.json.encodeToString(p)).apply()
     }
 
-    fun setAccent(choice: AccentChoice) {
+    fun chooseAccent(choice: AccentChoice) {
         accent = choice
         sp.edit().putString("accentChoice", choice.name).apply()
     }
 
-    fun setArtistsAlbumFirst(v: Boolean) {
+    fun chooseArtistsAlbumFirst(v: Boolean) {
         artistsAlbumFirst = v
         sp.edit().putBoolean("artistsAlbumFirst", v).apply()
     }
@@ -197,7 +197,7 @@ class AppSettings(context: Context) {
 
     fun reset() {
         update { DesignPrefs() }
-        setAccent(AccentChoice.rojo)
+        chooseAccent(AccentChoice.rojo)
     }
 
     // Ajustes sueltos

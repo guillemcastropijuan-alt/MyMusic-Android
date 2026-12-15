@@ -295,13 +295,13 @@ class LibraryStore(private val context: Context) {
 
     // MARK: - Singles
 
-    fun setHideSingles(v: Boolean) {
+    fun changeHideSingles(v: Boolean) {
         hideSingles = v
         settings.edit().putBoolean("hideSingles", v).apply()
         cacheVersion++
     }
 
-    fun setSinglesName(name: String) {
+    fun changeSinglesName(name: String) {
         singlesName = name.trim().ifEmpty { "Singles" }
         settings.edit().putString("singlesName", singlesName).apply()
         cacheVersion++
@@ -316,7 +316,7 @@ class LibraryStore(private val context: Context) {
 
     // MARK: - Excepciones de artistas
 
-    fun setArtistExceptions(list: List<String>) {
+    fun updateArtistExceptions(list: List<String>) {
         artistExceptions = list
         settings.edit().putString("artistExceptions", Store.json.encodeToString(
             ListSerializer(String.serializer()), list)).apply()

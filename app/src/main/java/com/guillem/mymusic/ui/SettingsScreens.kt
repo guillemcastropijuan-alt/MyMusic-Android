@@ -258,7 +258,7 @@ fun CustomizeScreen() {
                                 for (c in row) {
                                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                         Box(
-                                            Modifier.size(34.dp).clip(CircleShape).background(c.color).clickable { settings.setAccent(c) },
+                                            Modifier.size(34.dp).clip(CircleShape).background(c.color).clickable { settings.chooseAccent(c) },
                                             contentAlignment = Alignment.Center
                                         ) { if (settings.accent == c) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                                     }
@@ -311,7 +311,7 @@ fun PlaybackSettingsScreen() {
         }
         item {
             Group(t("Temporizador"), t("Los últimos 15 segundos la música se va apagando en vez de cortarse de golpe.")) {
-                ToggleRow(t("Bajar el volumen poco a poco al final"), player.sleepFadeOut) { player.setSleepFadeOut(it) }
+                ToggleRow(t("Bajar el volumen poco a poco al final"), player.sleepFadeOut) { player.changeSleepFadeOut(it) }
             }
         }
     }
@@ -332,13 +332,13 @@ fun LibrarySettingsScreen() {
     SettingsList(t("Álbumes, singles y artistas"), false) {
         item {
             Group(t("Singles"), t("Las canciones cuyo álbum se llama así no salen como un álbum más: tienen su propia casilla en Álbumes (si la activas) y su apartado en Biblioteca.")) {
-                ToggleRow(t("Separar los singles de Álbumes"), library.hideSingles, Icons.Rounded.LibraryMusic, Color(0xFF30B0C7)) { library.setHideSingles(it) }
+                ToggleRow(t("Separar los singles de Álbumes"), library.hideSingles, Icons.Rounded.LibraryMusic, Color(0xFF30B0C7)) { library.changeHideSingles(it) }
                 if (library.hideSingles) {
                     RowDivider()
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(t("Nombre del álbum"), fontSize = 16.sp, modifier = Modifier.weight(1f))
                         BasicTextField(
-                            singlesDraft, { singlesDraft = it; library.setSinglesName(it) }, singleLine = true,
+                            singlesDraft, { singlesDraft = it; library.changeSinglesName(it) }, singleLine = true,
                             textStyle = TextStyle(color = palette.secondary, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End),
                             cursorBrush = SolidColor(accent),
                             modifier = Modifier.width(160.dp)
@@ -363,7 +363,7 @@ fun LibrarySettingsScreen() {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(t("Mostrar primero"), fontSize = 16.sp)
                     Spacer(Modifier.height(6.dp))
-                    Segmented(listOf(true to t("Artistas de álbum"), false to t("Artistas")), settings.artistsAlbumFirst) { settings.setArtistsAlbumFirst(it) }
+                    Segmented(listOf(true to t("Artistas de álbum"), false to t("Artistas")), settings.artistsAlbumFirst) { settings.chooseArtistsAlbumFirst(it) }
                 }
                 RowDivider()
                 SettingRow(t("Nombres que no se separan"), Icons.Rounded.Group, Color(0xFF5856D6), value = "${library.artistExceptions.size}",
@@ -382,7 +382,7 @@ fun ArtistExceptionsScreen() {
     fun add() {
         val name = newName.trim()
         if (name.isEmpty()) return
-        if (library.artistExceptions.none { it.equals(name, true) }) library.setArtistExceptions(listOf(name) + library.artistExceptions)
+        if (library.artistExceptions.none { it.equals(name, true) }) library.updateArtistExceptions(listOf(name) + library.artistExceptions)
         newName = ""
     }
     SettingsList(t("No separar"), false) {
@@ -403,7 +403,7 @@ fun ArtistExceptionsScreen() {
                 library.artistExceptions.forEachIndexed { i, name ->
                     if (i > 0) RowDivider()
                     SettingRow(name) {
-                        TextButton(onClick = { library.setArtistExceptions(library.artistExceptions.filter { it != name }) }) {
+                        TextButton(onClick = { library.updateArtistExceptions(library.artistExceptions.filter { it != name }) }) {
                             Text(t("Quitar"), color = Color(0xFFFF3B30))
                         }
                     }
@@ -412,7 +412,7 @@ fun ArtistExceptionsScreen() {
         }
         item {
             Group {
-                SettingRow(t("Restaurar la lista original"), titleColor = accent, onClick = { library.setArtistExceptions(ArtistSplitter.defaultExceptions) })
+                SettingRow(t("Restaurar la lista original"), titleColor = accent, onClick = { library.updateArtistExceptions(ArtistSplitter.defaultExceptions) })
             }
         }
     }
