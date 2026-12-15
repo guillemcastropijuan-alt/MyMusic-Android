@@ -45,6 +45,15 @@ class StatsStore {
         }
     }
 
+    /** Cambia el nombre de canciones en el historial (cuando una copia pasa a ser la original) */
+    fun renameIDs(map: Map<String, String>) {
+        events = events.map { e -> map[e.songID]?.let { e.copy(songID = it) } ?: e }
+        try {
+            Paths.playsLog.writeText(events.joinToString("") { "${it.date / 1000}\t${it.seconds.toInt()}\t${it.songID}\n" })
+        } catch (_: Exception) {
+        }
+    }
+
     // MARK: - Periodos
 
     private fun cal(ms: Long = System.currentTimeMillis()): Calendar = Calendar.getInstance().apply {

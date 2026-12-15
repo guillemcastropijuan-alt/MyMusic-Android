@@ -12,7 +12,7 @@ object MetadataReader {
     const val VERSION = 4
 
     fun read(file: Paths.AudioFile): Song {
-        val f = File(Paths.music, file.relativePath)
+        val f = Paths.fileFor(file.relativePath)
         var title = f.nameWithoutExtension
         var artist: String? = null
         var albumArtist: String? = null

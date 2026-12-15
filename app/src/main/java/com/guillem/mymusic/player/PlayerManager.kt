@@ -356,6 +356,26 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
         if (i in queue.indices) index = i
     }
 
+    /** Las colas apuntan a la canción original en vez de a la copia borrada */
+    fun renameIDs(map: Map<String, String>, songs: List<Song>) {
+        syncActiveRecord()
+        queues = queues.map { r -> r.copy(songIDs = r.songIDs.map { map[it] ?: it }, originalIDs = r.originalIDs.map { map[it] ?: it }) }
+        val wasPlaying = isPlaying
+        val position = currentTime
+        songsByID = songs.associateBy { it.id }
+        val id = current?.id?.let { map[it] ?: it }
+        Store.save(Paths.queuesFile, SavedPlayerState(queues, activeQueueID, repeatMode))
+        if (queue.any { it.id in map }) {
+            val record = queues.firstOrNull { it.id == activeQueueID }
+            if (record != null) {
+                queue = record.songIDs.mapNotNull { songsByID[it] }
+                originalQueue = record.originalIDs.mapNotNull { songsByID[it] }.ifEmpty { queue }
+                val i = queue.indexOfFirst { it.id == id }.coerceAtLeast(0)
+                if (queue.isNotEmpty()) loadQueue(i, position, wasPlaying)
+            }
+        }
+    }
+
     // MARK: - Colas
 
     /** Crea una cola nueva (si ya hay 10, se borra la más antigua que no esté sonando) */

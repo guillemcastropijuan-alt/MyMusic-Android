@@ -197,7 +197,7 @@ fun SongListScreen(title: String, songs: List<Song>, emptyText: String = t("No h
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
             if (query.isEmpty()) item(key = "buttons") { PlayShuffleButtons(songs, title, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             items(shown.size, key = { shown[it].id }) { i ->
-                SongRow(shown[i], { player.play(shown, i, title) }, onDelete = if (allowDelete) ({ toDelete = shown[i] }) else null)
+                SongRow(shown[i], { player.play(shown, i, title) }, onDelete = if (allowDelete && !shown[i].isOnDevice) ({ toDelete = shown[i] }) else null)
             }
         }
     }

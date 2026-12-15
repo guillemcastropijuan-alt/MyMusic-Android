@@ -20,7 +20,7 @@ object LyricsStore {
     private val folder: File get() = File(Paths.support, "Lyrics").apply { mkdirs() }
 
     fun customFile(songID: String) = File(folder, Paths.sha1(songID) + ".lrc")
-    private fun ignoreFile(songID: String) = File(folder, Paths.sha1(songID) + ".lrc.borrada")
+    fun ignoreFile(songID: String) = File(folder, Paths.sha1(songID) + ".lrc.borrada")
 
     fun hasCustom(songID: String) = customFile(songID).exists()
     fun isDeleted(songID: String) = ignoreFile(songID).exists()

@@ -53,6 +53,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.guillem.mymusic.App
 import com.guillem.mymusic.L
 import com.guillem.mymusic.data.AccentChoice
@@ -82,7 +83,8 @@ fun SettingsScreen() {
     val router = LocalRouter.current
     val tab = LocalTab.current
     var languagePicker by remember { mutableStateOf(false) }
-    val (pickFiles, pickFolder) = rememberImporter()
+    val access = rememberMusicAccess()
+    var confirmCopies by remember { mutableStateOf(false) }
 
     SettingsList(t("Ajustes"), true) {
         item {
@@ -116,15 +118,23 @@ fun SettingsScreen() {
                 RowDivider()
                 SettingRow(t("Escuchas registradas"), value = "${stats.events.size}")
                 RowDivider()
-                SettingRow(t("Importar canciones desde Archivos"), titleColor = accent, onClick = pickFiles)
+                SettingRow(t("Buscar música en el móvil"), titleColor = accent, onClick = access)
                 RowDivider()
-                SettingRow(t("Importar carpeta"), titleColor = accent, onClick = pickFolder)
+                SettingRow(t("Carpetas"), value = "${library.deviceFolders.count { !library.isFolderHidden(it.first) }}/${library.deviceFolders.size}", onClick = { router.push(tab, Screen.Folders) })
                 RowDivider()
                 SettingRow(
                     if (library.isScanning) t("Leyendo canciones…") else t("Volver a leer las etiquetas de todas las canciones"),
                     titleColor = if (library.isScanning) null else accent,
                     onClick = if (library.isScanning) null else ({ App.scope.launch { library.rescan(force = true); App.player.updateLibrary(library.songs) }; Unit }),
                 ) { if (library.isScanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            }
+        }
+        if (library.copies.isNotEmpty()) item {
+            Group(t("Espacio"), t("Versiones anteriores copiaban las canciones al importarlas. Estas copias ya están en tu móvil: al borrarlas se queda todo (playlists, favoritas, escuchas, letras y carátulas) en la canción original.")) {
+                SettingRow(
+                    tf("Borrar %lld copias (%@)", library.copies.size, android.text.format.Formatter.formatShortFileSize(LocalContext.current, library.copiesBytes)),
+                    titleColor = Color(0xFFFF3B30), onClick = { confirmCopies = true }
+                )
             }
         }
         item {
@@ -135,6 +145,7 @@ fun SettingsScreen() {
         }
     }
 
+    if (confirmCopies) CopiesDialog { confirmCopies = false }
     if (languagePicker) AlertDialog(
         onDismissRequest = { languagePicker = false },
         title = { Text(t("Idioma")) },
@@ -435,4 +446,62 @@ fun ExcludedScreen() {
         }
     }
     if (picker) SongPickerSheet(t("Ocultar de la biblioteca"), t("Ocultar"), onDismiss = { picker = false }) { library.setExcluded(it, true) }
+}
+
+/** Confirmar el borrado de las copias que ya están en el móvil */
+@Composable
+fun CopiesDialog(onDismiss: () -> Unit) {
+    val library = App.library
+    val context = LocalContext.current
+    var working by remember { mutableStateOf(false) }
+    var freed by remember { mutableStateOf<Long?>(null) }
+    val size = android.text.format.Formatter.formatShortFileSize(context, library.copiesBytes)
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text(if (freed != null) t("Espacio liberado") else t("Liberar espacio")) },
+        text = {
+            Text(
+                freed?.let { tf("Se han borrado las copias. Has recuperado %@.", android.text.format.Formatter.formatShortFileSize(context, it)) }
+                    ?: tf("Hay %lld canciones copiadas dentro de la app que ya tienes en el móvil (%@). Se borran las copias y todo pasa a la canción original. No se borra ninguna canción tuya.", library.copies.size, size)
+            )
+        },
+        confirmButton = {
+            if (freed != null) TextButton(onClick = onDismiss) { Text(t("Hecho")) }
+            else TextButton(enabled = !working, onClick = {
+                working = true
+                App.scope.launch { freed = library.removeCopies(); working = false }
+            }) { Text(if (working) t("Borrando…") else t("Borrar copias"), color = Color(0xFFFF3B30)) }
+        },
+        dismissButton = { if (freed == null && !working) TextButton(onClick = onDismiss) { Text(t("Ahora no")) } },
+    )
+}
+
+/** Ajustes › Carpetas: elegir de qué carpetas del móvil se lee música */
+@Composable
+fun FoldersScreen() {
+    val library = App.library
+    val palette = LocalPalette.current
+    ScreenFrame(t("Carpetas"), false) { bottom ->
+        LazyColumn(Modifier.fillMaxSize().background(palette.grouped), contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+            item {
+                Group(footer = t("La música se lee directamente de estas carpetas, sin copiarla. Las notas de voz y grabaciones están desactivadas al principio. Al quitar una carpeta no se borra nada.")) {
+                    if (library.deviceFolders.isEmpty()) SettingRow(t("No he encontrado música en el móvil"))
+                    library.deviceFolders.forEachIndexed { i, (folder, count) ->
+                        if (i > 0) RowDivider()
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(folder.substringAfterLast('/').ifEmpty { "/" }, fontSize = 16.sp)
+                                Text(folder.removePrefix("/storage/emulated/0") + " · " + tf("%lld canciones", count), fontSize = 12.sp, color = palette.secondary, maxLines = 2)
+                            }
+                            Switch(
+                                checked = !library.isFolderHidden(folder),
+                                onCheckedChange = { on -> library.setFolderHidden(folder, !on); rescanDevice() },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

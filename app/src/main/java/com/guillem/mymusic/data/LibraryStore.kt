@@ -1,13 +1,11 @@
 package com.guillem.mymusic.data
 
 import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.documentfile.provider.DocumentFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.guillem.mymusic.App
 import com.guillem.mymusic.t
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.builtins.ListSerializer
@@ -95,7 +93,7 @@ class LibraryStore(private val context: Context) {
     }
 
     private suspend fun performScan(force: Boolean) {
-        val files = withContext(Dispatchers.IO) { Paths.scanAudioFiles() }
+        val files = withContext(Dispatchers.IO) { allAudioFiles() }
         val known = allSongs.associateBy { it.id }
         val firstScan = known.isEmpty()
         val now = System.currentTimeMillis() / 1000.0
@@ -129,6 +127,7 @@ class LibraryStore(private val context: Context) {
             if (count % 100 == 0) publish(result.toList())
         }
         publish(result)
+        findCopies()
     }
 
     private suspend fun publish(list: List<Song>) {
@@ -140,59 +139,100 @@ class LibraryStore(private val context: Context) {
         }
     }
 
-    // MARK: - Importar / borrar
+    // MARK: - Carpetas del móvil
 
-    /** Copia los archivos elegidos a la carpeta de la app */
-    suspend fun importFiles(uris: List<Uri>) {
+    /** Carpetas donde hay música en el móvil (con cuántas canciones), incluidas las ocultas */
+    var deviceFolders by mutableStateOf<List<Pair<String, Int>>>(emptyList())
+        private set
+    private var hiddenFolders by mutableStateOf(settings.getStringSet("hiddenFolders", emptySet())?.toSet() ?: emptySet())
+    private var shownFolders by mutableStateOf(settings.getStringSet("shownFolders", emptySet())?.toSet() ?: emptySet())
+
+    /** Notas de voz, grabaciones y llamadas no salen si no las activas */
+    private fun hiddenByDefault(folder: String): Boolean {
+        val f = folder.lowercase()
+        return listOf("whatsapp", "voice notes", "voice recorder", "recordings", "call", "telegram audio", "notifications", "ringtones", "alarms").any { f.contains(it) }
+    }
+
+    fun isFolderHidden(folder: String) = folder in hiddenFolders || (folder !in shownFolders && hiddenByDefault(folder))
+
+    fun setFolderHidden(folder: String, hide: Boolean) {
+        hiddenFolders = if (hide) hiddenFolders + folder else hiddenFolders - folder
+        shownFolders = if (hide) shownFolders - folder else shownFolders + folder
+        settings.edit().putStringSet("hiddenFolders", hiddenFolders).putStringSet("shownFolders", shownFolders).apply()
+    }
+
+    private fun allAudioFiles(): List<Paths.AudioFile> {
+        val device = Paths.scanDevice(context)
+        deviceFolders = device.groupingBy { java.io.File(it.relativePath).parent ?: "/" }.eachCount()
+            .toList().sortedWith { x, y -> Text.compare(x.first, y.first) }
+        return Paths.scanAudioFiles() + device.filter { !isFolderHidden(java.io.File(it.relativePath).parent ?: "/") }
+    }
+
+    // MARK: - Copias hechas por versiones anteriores (al importar se copiaban)
+
+    /** Copias dentro de la app de canciones que ya están en el móvil: copia -> original */
+    var copies by mutableStateOf<List<Pair<Song, Song>>>(emptyList())
+        private set
+
+    val copiesBytes: Long get() = copies.sumOf { it.first.fileSize }
+
+    private fun findCopies() {
+        val originals = allSongs.filter { it.isOnDevice }.groupBy { it.file.name.lowercase() + "|" + it.fileSize }
+        copies = allSongs.filter { !it.isOnDevice }.mapNotNull { c ->
+            originals[c.file.name.lowercase() + "|" + c.fileSize]?.firstOrNull()?.let { c to it }
+        }
+    }
+
+    /**
+     * Borra las copias y pasa todo lo suyo (playlists, favoritas, escuchas, letras,
+     * carátulas, etiquetas corregidas, colas) a la canción original del móvil.
+     */
+    suspend fun removeCopies(): Long {
+        val list = copies
+        if (list.isEmpty()) return 0
+        val map = list.associate { it.first.id to it.second.id }
+        var freed = 0L
         withContext(Dispatchers.IO) {
-            for (uri in uris) importOne(uri)
-        }
-        rescan()
-    }
-
-    private fun importOne(uri: Uri) {
-        try {
-            val resolver = context.contentResolver
-            var name = "cancion.mp3"
-            var size = -1L
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    c.getString(0)?.let { name = it }
-                    if (!c.isNull(1)) size = c.getLong(1)
+            for ((copy, original) in list) {
+                fun move(from: File, to: File) { if (from.exists() && !to.exists()) from.renameTo(to) else from.delete() }
+                move(LyricsStore.customFile(copy.id), LyricsStore.customFile(original.id))
+                move(LyricsStore.ignoreFile(copy.id), LyricsStore.ignoreFile(original.id))
+                move(Paths.customArtworkFile(copy.id), Paths.customArtworkFile(original.id))
+                move(Paths.deletedArtworkMarker(copy.id), Paths.deletedArtworkMarker(original.id))
+                move(Paths.onlineArtworkFile(copy.id), Paths.onlineArtworkFile(original.id))
+                move(Paths.onlineArtworkSource(copy.id), Paths.onlineArtworkSource(original.id))
+                // La letra .lrc que venía con la copia se guarda como letra de la canción
+                val lrc = copy.lrcFile
+                if (lrc.exists()) {
+                    if (!LyricsStore.hasCustom(original.id)) runCatching { LyricsStore.saveCustom(lrc.readText(), original.id) }
+                    lrc.delete()
                 }
+                Paths.artworkFile(copy.id).delete()
+                if (copy.file.delete()) freed += copy.fileSize
             }
-            name = name.replace('/', '_')
-            // Si ya hay un archivo con el mismo nombre y tamaño, no lo vuelve a copiar
-            val existing = File(Paths.music, name)
-            if (existing.exists() && size >= 0 && existing.length() == size) return
-            val dest = Paths.uniqueDestination(name)
-            resolver.openInputStream(uri)?.use { input ->
-                dest.outputStream().use { input.copyTo(it) }
-            }
-        } catch (_: Exception) {
+            // Carpetas que se quedan vacías
+            Paths.music.walkBottomUp().filter { it.isDirectory && it != Paths.music && (it.list()?.isEmpty() == true) }.forEach { it.delete() }
         }
+        tagOverrides = tagOverrides.entries.associate { (k, v) -> (map[k] ?: k) to v }
+        Store.save(Paths.tagOverridesFile, tagOverrides)
+        favorites = favorites.map { map[it] ?: it }.toSet()
+        playlists = playlists.map { p -> p.copy(songIDs = p.songIDs.map { map[it] ?: it }.distinct()) }
+        excluded = excluded.map { map[it] ?: it }.toSet()
+        Store.save(Paths.excludedFile, excluded.toList())
+        saveFavorites(); savePlaylists()
+        App.stats.renameIDs(map)
+        App.player.renameIDs(map, allSongs)
+        allSongs = allSongs.filter { it.id !in map.keys }
+        applyExclusion()
+        saveLibrary()
+        copies = emptyList()
+        reload(map.values.toList())
+        return freed
     }
 
-    /** Importa una carpeta entera (con subcarpetas) */
-    suspend fun importTree(tree: Uri) {
-        withContext(Dispatchers.IO) {
-            val doc = DocumentFile.fromTreeUri(context, tree) ?: return@withContext
-            fun walk(d: DocumentFile) {
-                for (child in d.listFiles()) {
-                    if (child.isDirectory) walk(child)
-                    else {
-                        val n = child.name ?: continue
-                        val ext = n.substringAfterLast('.', "").lowercase()
-                        if (ext in Paths.audioExtensions || ext == "lrc") importOne(child.uri)
-                    }
-                }
-            }
-            walk(doc)
-        }
-        rescan()
-    }
-
+    /** Solo para canciones de la carpeta de la app: las del móvil se ocultan, no se borran */
     fun delete(song: Song) {
+        if (song.isOnDevice) { setExcluded(listOf(song.id), true); return }
         song.file.delete()
         Paths.artworkFile(song.id).delete()
         ArtworkCache.remove(song.id)

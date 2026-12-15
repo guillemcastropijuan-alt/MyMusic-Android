@@ -27,6 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.ui.platform.LocalContext
+import com.guillem.mymusic.data.Paths
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Image
@@ -66,45 +69,44 @@ import com.guillem.mymusic.t
 import com.guillem.mymusic.tf
 import kotlinx.coroutines.launch
 
-/** Botón para importar canciones (y carpetas) desde el móvil */
+/** Pedir permiso para leer la música del móvil (no se copia nada: se lee donde está) */
 @Composable
-fun rememberImporter(): Pair<() -> Unit, () -> Unit> {
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) App.scope.launch {
-            App.library.importFiles(uris)
-            App.player.updateLibrary(App.library.songs)
-        }
+fun rememberMusicAccess(): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) rescanDevice()
     }
-    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) App.scope.launch {
-            App.library.importTree(uri)
-            App.player.updateLibrary(App.library.songs)
-        }
+    return {
+        if (Paths.hasAudioPermission(context)) rescanDevice() else launcher.launch(Paths.audioPermission())
     }
-    return Pair({ files.launch(arrayOf("audio/*")) }, { folder.launch(null) })
 }
 
+fun rescanDevice() {
+    App.scope.launch {
+        App.library.rescan()
+        App.player.updateLibrary(App.library.songs)
+    }
+}
+
+/** Botón ↻: vuelve a buscar música en el móvil */
 @Composable
 fun ImportButton() {
-    val (pickFiles, pickFolder) = rememberImporter()
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.Add, t("Importar canciones"), tint = accent) }
-        DropdownMenu(menu, { menu = false }) {
-            MenuItem(t("Importar canciones")) { menu = false; pickFiles() }
-            MenuItem(t("Importar carpeta")) { menu = false; pickFolder() }
-        }
-    }
+    val access = rememberMusicAccess()
+    IconButton(onClick = access) { Icon(Icons.Rounded.Refresh, t("Buscar música en el móvil"), tint = accent) }
 }
 
 @Composable
 fun NoMusicState() {
-    val (pickFiles, _) = rememberImporter()
-    EmptyState(
+    val context = LocalContext.current
+    val access = rememberMusicAccess()
+    if (!Paths.hasAudioPermission(context)) EmptyState(
         t("Aún no hay música"),
-        t("Importa canciones desde Archivos o pásalas desde el ordenador a la carpeta «My Music».") +
-            "\n\nAndroid/data/com.guillem.mymusic/files/My Music",
-        action = t("Importar canciones") to pickFiles
+        t("La app lee la música que ya tienes en el móvil, sin copiarla ni ocupar espacio extra. Necesita permiso para verla."),
+        action = t("Permitir acceso a la música") to access
+    ) else EmptyState(
+        t("Aún no hay música"),
+        t("No he encontrado canciones en el móvil. Descárgalas o pásalas desde el ordenador a cualquier carpeta (por ejemplo, Música o Descargas)."),
+        action = t("Buscar otra vez") to access
     )
 }
 

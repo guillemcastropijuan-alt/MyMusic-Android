@@ -33,6 +33,7 @@ sealed interface Screen {
     data object Excluded : Screen { override val key get() = "excluded" }
     data object CompleteData : Screen { override val key get() = "complete" }
     data object Stats : Screen { override val key get() = "stats" }
+    data object Folders : Screen { override val key get() = "folders" }
     data object Equalizer : Screen { override val key get() = "eq" }
     data object SampleRates : Screen { override val key get() = "rates" }
     data class SampleRateSongs(val rate: Int) : Screen { override val key get() = "rate:$rate" }

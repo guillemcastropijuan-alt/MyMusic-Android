@@ -25,7 +25,10 @@ data class Song(
     val addedAt: Double? = null,
     val metadataVersion: Int? = null,
 ) {
-    val file: File get() = File(Paths.music, id)
+    /** Canciones del móvil: la ruta completa. Las de la carpeta de la app: ruta dentro de ella. */
+    val file: File get() = Paths.fileFor(id)
+    /** Está en la memoria del móvil (no es una copia dentro de la app) */
+    val isOnDevice: Boolean get() = id.startsWith("/")
     /** Archivo .lrc con el mismo nombre que la canción (si existe) */
     val lrcFile: File get() = File(file.parentFile, file.nameWithoutExtension + ".lrc")
     /** Clave para agrupar álbumes: mismo nombre y mismo artista de álbum */

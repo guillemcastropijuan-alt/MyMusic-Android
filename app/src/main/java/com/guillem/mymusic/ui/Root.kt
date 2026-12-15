@@ -165,6 +165,10 @@ fun Root() {
             }
         }
 
+        // Si hay copias de canciones que ya están en el móvil, se ofrece borrarlas (una vez por sesión)
+        var copiesAsked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        if (!copiesAsked && library.copies.isNotEmpty() && !library.isScanning) CopiesDialog { copiesAsked = true }
+
         // Hojas que se abren desde cualquier pantalla
         router.addToPlaylist?.let { ids -> AddToPlaylistSheet(ids) { router.addToPlaylist = null } }
         router.songInfo?.let { song -> SongInfoSheet(song) { router.songInfo = null } }
@@ -258,6 +262,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.Excluded -> ExcludedScreen()
         Screen.CompleteData -> CompleteDataScreen()
         Screen.Stats -> StatsScreen()
+        Screen.Folders -> FoldersScreen()
         Screen.Equalizer -> EqualizerScreen()
         Screen.SampleRates -> SampleRateScreen()
         is Screen.SampleRateSongs -> SampleRateSongsScreen(screen.rate)

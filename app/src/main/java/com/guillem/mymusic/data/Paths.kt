@@ -15,6 +15,46 @@ object Paths {
     lateinit var support: File
         private set
 
+    fun fileFor(id: String): File = if (id.startsWith("/")) File(id) else File(music, id)
+
+    fun audioPermission(): String =
+        if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO
+        else android.Manifest.permission.READ_EXTERNAL_STORAGE
+
+    fun hasAudioPermission(context: Context): Boolean =
+        androidx.core.content.ContextCompat.checkSelfPermission(context, audioPermission()) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Toda la música que ya hay en el móvil (Descargas, Música, tarjeta SD…), sin copiarla:
+     * se lee directamente de donde está. Se saltan tonos de llamada, alarmas y notificaciones.
+     */
+    fun scanDevice(context: Context): List<AudioFile> {
+        if (!hasAudioPermission(context)) return emptyList()
+        val out = ArrayList<AudioFile>()
+        val uri = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val cols = arrayOf(
+            android.provider.MediaStore.Audio.Media.DATA,
+            android.provider.MediaStore.Audio.Media.SIZE,
+            android.provider.MediaStore.Audio.Media.DATE_MODIFIED,
+        )
+        val where = "${android.provider.MediaStore.Audio.Media.IS_RINGTONE} = 0 AND " +
+            "${android.provider.MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND ${android.provider.MediaStore.Audio.Media.IS_ALARM} = 0"
+        try {
+            context.contentResolver.query(uri, cols, where, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val path = c.getString(0) ?: continue
+                    val f = File(path)
+                    if (f.extension.lowercase() !in audioExtensions) continue
+                    // Lo que hay dentro de la carpeta de la app ya se lee aparte
+                    if (path.startsWith(music.absolutePath)) continue
+                    out.add(AudioFile(path, c.getLong(1), c.getLong(2).toDouble()))
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
     fun init(context: Context) {
         val external = context.getExternalFilesDir(null)
         music = File(external ?: context.filesDir, "My Music").apply { mkdirs() }
@@ -32,7 +72,7 @@ object Paths {
     val queuesFile get() = File(support, "colas.json")
     val playsLog get() = File(support, "escuchas.log")
 
-    val audioExtensions = setOf("mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "flac", "mp4", "ogg", "opus", "oga", "wma", "3gp")
+    val audioExtensions = setOf("mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "flac", "mp4", "ogg", "opus", "oga", "wma", "3gp", "amr", "mka", "weba")
 
     fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
