@@ -90,6 +90,14 @@ fun LibraryScreen() {
     var showNew by remember { mutableStateOf(false) }
     var deleteID by remember { mutableStateOf<String?>(null) }
     var newSmart by remember { mutableStateOf(false) }
+    var reordering by remember { mutableStateOf(false) }
+
+    when (LocalSkin.current) {
+        com.guillem.mymusic.data.Skin.spotify -> { SpotifyLibrary(); return }
+        com.guillem.mymusic.data.Skin.appleMusic -> { AppleLibrary(); return }
+        com.guillem.mymusic.data.Skin.vinyl -> { VinylLibrary(); return }
+        else -> {}
+    }
 
     ScreenFrame(t("Biblioteca"), true) { bottom ->
         LazyColumn(Modifier.fillMaxSize().background(palette.grouped), contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
@@ -124,13 +132,32 @@ fun LibraryScreen() {
                 }
             }
             item {
-                Group(t("Tus listas")) {
-                    library.playlists.forEachIndexed { i, p ->
-                        if (i > 0) RowDivider(78.dp)
-                        PlaylistRow(p.id, onOpen = { router.push(tab, Screen.PlaylistDetail(p.id)) }, onDelete = { deleteID = p.id })
+                Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp, top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t("Tus listas").uppercase(), fontSize = 13.sp, color = palette.secondary, modifier = Modifier.weight(1f))
+                    if (library.playlists.size > 1) Text(
+                        if (reordering) t("Hecho") else t("Ordenar"), color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { reordering = !reordering }
+                    )
+                }
+                Column(Modifier.padding(horizontal = 16.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(palette.card)) {
+                    if (reordering) {
+                        DragColumn(library.playlists.map { it.id }, onMove = { f, to -> library.movePlaylist(f, to) }) { id, handle ->
+                            val p = library.playlists.firstOrNull { it.id == id }
+                            if (p != null) Row(Modifier.fillMaxWidth().background(palette.card).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                PlaylistCover(p, 48.dp)
+                                Spacer(Modifier.width(14.dp))
+                                Text(p.name, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = palette.primary, modifier = Modifier.weight(1f), maxLines = 1)
+                                Icon(Icons.Rounded.DragHandle, null, tint = palette.secondary, modifier = Modifier.size(44.dp).padding(10.dp).then(handle))
+                            }
+                        }
+                    } else {
+                        library.playlists.forEachIndexed { i, p ->
+                            if (i > 0) RowDivider(78.dp)
+                            PlaylistRow(p.id, onOpen = { router.push(tab, Screen.PlaylistDetail(p.id)) }, onDelete = { deleteID = p.id })
+                        }
+                        if (library.playlists.isNotEmpty()) RowDivider()
+                        SettingRow(t("Nueva lista"), titleColor = accent, onClick = { showNew = true })
                     }
-                    if (library.playlists.isNotEmpty()) RowDivider()
-                    SettingRow(t("Nueva lista"), titleColor = accent, onClick = { showNew = true })
                 }
             }
             item {
@@ -146,7 +173,7 @@ fun LibraryScreen() {
         }
     }
     if (newSmart) SmartListEditor(com.guillem.mymusic.data.SmartList()) { newSmart = false }
-    if (showNew) TextInputDialog(t("Nueva lista"), confirm = t("Crear"), onDismiss = { showNew = false }) { library.createPlaylist(it) }
+    if (showNew) NewPlaylistSheet(t("Nueva lista"), onDismiss = { showNew = false }) { library.createPlaylist(it) }
     deleteID?.let { id ->
         ConfirmDialog(t("Borrar lista") + "?", t("Borrar lista"), { deleteID = null }) { library.deletePlaylist(id) }
     }
@@ -312,8 +339,8 @@ fun PlaylistScreen(id: String) {
                 DropdownMenu(sortPick != null, { sortPick = null }) {
                     val s = sortPick
                     if (s != null) {
-                        MenuItem(s.ascendingLabel) { sortPick = null; library.setSongs(s.sorted(songs, true, stats.playCounts(), stats.lastPlayedDates()), id) }
-                        MenuItem(s.descendingLabel) { sortPick = null; library.setSongs(s.sorted(songs, false, stats.playCounts(), stats.lastPlayedDates()), id) }
+                        MenuItem(s.ascendingLabel) { sortPick = null; library.sortPlaylist(id, s, true) }
+                        MenuItem(s.descendingLabel) { sortPick = null; library.sortPlaylist(id, s, false) }
                     }
                 }
             }
@@ -335,10 +362,20 @@ fun PlaylistScreen(id: String) {
     }) { bottom ->
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = bottom)) {
             item(key = "header") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.padding(top = 8.dp).shadow(16.dp, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))) { PlaylistCover(playlist, 200.dp) }
+                val skin = LocalSkin.current
+                val spot = skin == com.guillem.mymusic.data.Skin.spotify
+                val vinyl = skin == com.guillem.mymusic.data.Skin.vinyl
+                val coverSize = if (spot) 240.dp else if (skin == com.guillem.mymusic.data.Skin.musicolet) 150.dp else 200.dp
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = if (spot) Alignment.Start else Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                        val shape = if (vinyl) androidx.compose.foundation.shape.CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(if (spot) 4.dp else 16.dp)
+                        Box(Modifier.shadow(16.dp, shape).clip(shape), contentAlignment = Alignment.Center) {
+                            PlaylistCover(playlist, coverSize)
+                            if (vinyl) Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(palette.background))
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
-                    Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = palette.primary)
+                    Text(playlist.name, fontSize = if (spot || vinyl) 28.sp else 22.sp, fontWeight = if (spot || vinyl) FontWeight.Black else FontWeight.Bold, textAlign = if (spot) TextAlign.Start else TextAlign.Center, color = palette.primary)
                     Text(
                         tf("%lld canciones", songs.size) + " · " + tf("%lld min", (songs.sumOf { it.duration } / 60).toInt()),
                         fontSize = 13.sp, color = palette.secondary
@@ -369,5 +406,5 @@ fun PlaylistScreen(id: String) {
         }
     }
     if (rename) TextInputDialog(t("Cambiar nombre"), playlist.name, onDismiss = { rename = false }) { library.renamePlaylist(id, it) }
-    if (picker) SongPickerSheet(t("Añadir canciones"), t("Añadir"), onDismiss = { picker = false }) { library.add(it, id) }
+    if (picker) SongPickerSheet(t("Añadir canciones"), t("Añadir"), playlistID = id, onDismiss = { picker = false }) {}
 }

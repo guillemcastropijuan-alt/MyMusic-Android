@@ -118,7 +118,13 @@ data class DesignPrefs(
     val singlesAtEnd: Boolean = false,
     /** Apartados que NO salen en Biblioteca › Explorar */
     val libraryHidden: List<String> = emptyList(),
+    /** Diseño de toda la interfaz (barra, reproductor, filas, cuadrícula…) */
+    val skin: Skin = Skin.original,
+    /** Color del fondo de toda la app (null = el normal) */
+    val backgroundTint: String? = null,
 ) {
+    val backgroundChoice: AccentChoice? get() = backgroundTint?.let { runCatching { AccentChoice.valueOf(it) }.getOrNull() }
+
     fun showsInLibrary(item: LibraryItem) = item.name !in libraryHidden
 
     /** Ni en la barra ni en Biblioteca: no se puede entrar */
@@ -208,6 +214,58 @@ class AppSettings(context: Context) {
         update { DesignPrefs() }
         chooseAccent(AccentChoice.rojo)
     }
+
+    /** Sonando: el tiempo que queda (o la duración) a la izquierda */
+    var timeRightOnLeft by mutableStateOf(sp.getBoolean("timeRightOnLeft", false))
+        private set
+    fun chooseTimeRightOnLeft(v: Boolean) { timeRightOnLeft = v; sp.edit().putBoolean("timeRightOnLeft", v).apply() }
+
+    /** Al tocar el tiempo: lo que queda ↔ duración total */
+    var timeShowsTotal by mutableStateOf(sp.getBoolean("timeShowsTotal", false))
+        private set
+    fun toggleTimeShowsTotal() { timeShowsTotal = !timeShowsTotal; sp.edit().putBoolean("timeShowsTotal", timeShowsTotal).apply() }
+
+    /** Guardar la letra también dentro del archivo (MP3/M4A) */
+    var embedLyrics by mutableStateOf(sp.getBoolean("embedLyrics", true))
+        private set
+    fun chooseEmbedLyrics(v: Boolean) { embedLyrics = v; sp.edit().putBoolean("embedLyrics", v).apply() }
+
+    /** Orden de la cuadrícula de Álbumes */
+    var albumSort by mutableStateOf(runCatching { AlbumSort.valueOf(sp.getString("albumSort", "name") ?: "name") }.getOrDefault(AlbumSort.name))
+        private set
+    var albumSortAscending by mutableStateOf(sp.getBoolean("albumSortAscending", true))
+        private set
+    fun chooseAlbumSort(sort: AlbumSort, ascending: Boolean) {
+        albumSort = sort; albumSortAscending = ascending
+        sp.edit().putString("albumSort", sort.name).putBoolean("albumSortAscending", ascending).apply()
+    }
+
+    /** Barra para bajar rápido en Álbumes: a la izquierda o a la derecha */
+    var scrollerOnLeft by mutableStateOf(sp.getBoolean("scrollerOnLeft", false))
+        private set
+    fun chooseScrollerOnLeft(v: Boolean) { scrollerOnLeft = v; sp.edit().putBoolean("scrollerOnLeft", v).apply() }
+
+    /** Pone un diseño entero (Original, Diseño 1…4) */
+    fun applySkin(skin: Skin) {
+        val (p, mode) = skin.apply(prefs)
+        update { p }
+        chooseAccent(skin.accent)
+        chooseTheme(mode)
+    }
+
+    fun applySaved(d: SavedDesign) {
+        update { d.prefs }
+        chooseAccent(runCatching { AccentChoice.valueOf(d.accent) }.getOrDefault(AccentChoice.rojo))
+        chooseTheme(d.themeMode)
+        chooseTimeRightOnLeft(d.timeLeft)
+    }
+
+    fun snapshot(name: String, id: String? = null) = SavedDesign(
+        id = id ?: java.util.UUID.randomUUID().toString(), name = name, prefs = prefs,
+        accent = accent.name, timeLeft = timeRightOnLeft, themeMode = themeMode,
+    )
+
+    fun isCurrent(d: SavedDesign) = d.prefs == prefs && d.accent == accent.name && d.themeMode == themeMode
 
     // Ajustes sueltos
     fun getBool(key: String, def: Boolean) = sp.getBoolean(key, def)

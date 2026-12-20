@@ -1,5 +1,9 @@
 package com.guillem.mymusic.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,26 +128,72 @@ fun ArtistDetailScreen(artistID: String, albumArtists: Boolean) {
     ScreenFrame(artist.name, false) { bottom ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom)) {
             item(key = "header") {
-                ColorHeader(artist.coverSong) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        var photoMenu by remember { mutableStateOf(false) }
-                        Box(Modifier.padding(top = 20.dp, bottom = 10.dp)) {
-                            Box(Modifier.shadow(20.dp, CircleShape).combinedClickable(onClick = {}, onLongClick = { photoMenu = true })) {
-                                ArtistPhoto(artist.name, artist.coverSong, 170.dp)
+                val skin = LocalSkin.current
+                var photoMenu by remember { mutableStateOf(false) }
+                // La foto (mantén pulsado para cambiarla)
+                @Composable
+                fun photo(size: androidx.compose.ui.unit.Dp, shape: androidx.compose.ui.graphics.Shape = CircleShape, modifier: Modifier = Modifier) {
+                    Box(modifier) {
+                        Box(Modifier.combinedClickable(onClick = {}, onLongClick = { photoMenu = true })) {
+                            ArtistPhoto(artist.name, artist.coverSong, size, shape)
+                        }
+                        DropdownMenu(photoMenu, { photoMenu = false }) {
+                            MenuItem(t("Elegir foto"), Icons.Rounded.Photo) {
+                                photoMenu = false
+                                photoTarget = artist.name
+                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }
-                            DropdownMenu(photoMenu, { photoMenu = false }) {
-                                MenuItem(t("Elegir foto"), Icons.Rounded.Photo) {
-                                    photoMenu = false
-                                    photoTarget = artist.name
-                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            MenuItem(t("Buscar en internet"), Icons.Rounded.Refresh) { photoMenu = false; ArtistPhotoStore.searchAgain(artist.name) }
+                            MenuItem(t("Quitar foto"), Icons.Rounded.Delete, destructive = true) { photoMenu = false; ArtistPhotoStore.remove(artist.name) }
+                        }
+                    }
+                }
+                when (skin) {
+                    com.guillem.mymusic.data.Skin.spotify, com.guillem.mymusic.data.Skin.appleMusic -> {
+                        // Foto grande de lado a lado con el nombre encima
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val w = maxWidth
+                            Column {
+                                Box(Modifier.fillMaxWidth().height(w * (if (skin == com.guillem.mymusic.data.Skin.spotify) 0.85f else 0.95f)).clip(androidx.compose.ui.graphics.RectangleShape)) {
+                                    photo(w, androidx.compose.ui.graphics.RectangleShape)
+                                    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.65f))))
+                                    Text(artist.name, fontSize = 44.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 2, lineHeight = 46.sp,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(16.dp))
                                 }
-                                MenuItem(t("Buscar en internet"), Icons.Rounded.Refresh) { photoMenu = false; ArtistPhotoStore.searchAgain(artist.name) }
-                                MenuItem(t("Quitar foto"), Icons.Rounded.Delete, destructive = true) { photoMenu = false; ArtistPhotoStore.remove(artist.name) }
+                                Text(artistSubtitle(artist), fontSize = 13.sp, color = palette.secondary, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
+                                PlayShuffleButtons(artist.songs, artist.name, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp))
                             }
                         }
-                        Text(artist.name, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, color = palette.primary)
-                        Text(artistSubtitle(artist), fontSize = 13.sp, color = palette.secondary)
-                        PlayShuffleButtons(artist.songs, artist.name, Modifier.padding(top = 14.dp, bottom = 12.dp))
+                    }
+                    com.guillem.mymusic.data.Skin.musicolet -> Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            photo(90.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(artist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, color = palette.primary)
+                                Text(artistSubtitle(artist), fontSize = 12.sp, color = palette.secondary)
+                            }
+                        }
+                        PlayShuffleButtons(artist.songs, artist.name, Modifier.padding(top = 12.dp))
+                    }
+                    com.guillem.mymusic.data.Skin.vinyl -> ColorHeader(artist.coverSong) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.padding(top = 20.dp).size(220.dp).shadow(18.dp, CircleShape).clip(CircleShape).background(Color(0xFF141414)), contentAlignment = Alignment.Center) {
+                                for (i in 0 until 3) Box(Modifier.size(220.dp - (i * 18).dp).border(0.7.dp, Color.White.copy(alpha = 0.08f), CircleShape))
+                                photo(150.dp)
+                            }
+                            Text(artist.name, fontSize = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, color = palette.primary, modifier = Modifier.padding(top = 10.dp))
+                            Text(artistSubtitle(artist), fontSize = 13.sp, color = palette.secondary)
+                            PlayShuffleButtons(artist.songs, artist.name, Modifier.padding(top = 12.dp, bottom = 12.dp))
+                        }
+                    }
+                    else -> ColorHeader(artist.coverSong) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            photo(170.dp, modifier = Modifier.padding(top = 20.dp, bottom = 10.dp).shadow(20.dp, CircleShape))
+                            Text(artist.name, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, color = palette.primary)
+                            Text(artistSubtitle(artist), fontSize = 13.sp, color = palette.secondary)
+                            PlayShuffleButtons(artist.songs, artist.name, Modifier.padding(top = 14.dp, bottom = 12.dp))
+                        }
                     }
                 }
             }

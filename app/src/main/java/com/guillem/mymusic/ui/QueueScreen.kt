@@ -88,6 +88,7 @@ import com.guillem.mymusic.data.mmss
 import com.guillem.mymusic.t
 import com.guillem.mymusic.tf
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.height
 
 /**
  * Cola: toda la cola, con la canción que suena resaltada.
@@ -197,7 +198,38 @@ fun QueueScreen() {
                 return@LazyColumn
             }
 
-            item(key = "status") {
+            val skin = com.guillem.mymusic.App.settings.prefs.skin
+            val current = player.current
+            if (skin != com.guillem.mymusic.data.Skin.original && skin != com.guillem.mymusic.data.Skin.musicolet && current != null) item(key = "status") {
+                // Sonando ahora, en grande (Diseños 1, 2 y 4)
+                val green = Color(0xFF1DB954)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(t("Sonando ahora"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = palette.primary)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (skin == com.guillem.mymusic.data.Skin.vinyl) SpinningDisc(current, 60.dp, player.isPlaying)
+                        else Artwork(current, Modifier.size(60.dp), if (skin == com.guillem.mymusic.data.Skin.spotify) 3.dp else 8.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(current.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (skin == com.guillem.mymusic.data.Skin.spotify) green else palette.primary)
+                            Text(current.artist, fontSize = 14.sp, color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        val btn = if (skin == com.guillem.mymusic.data.Skin.spotify) green else accent
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(btn).clickable { player.togglePlayPause() },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = if (skin == com.guillem.mymusic.data.Skin.spotify) Color.Black else onColor(btn)) }
+                        IconButton(onClick = { scope.launch { listState.animateScrollToItem((currentIndex + 2).coerceAtMost(queue.size + 1), -300) } }) {
+                            Icon(Icons.Rounded.GpsFixed, null, tint = palette.secondary)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("A continuación"), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = palette.primary, modifier = Modifier.weight(1f))
+                        Text("${currentIndex + 1} / ${queue.size} · " + player.remainingTime.mmss(), fontSize = 12.sp, color = palette.secondary)
+                    }
+                }
+            } else item(key = "status") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { player.togglePlayPause() }) {
                         Icon(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = accent, modifier = Modifier.size(30.dp))

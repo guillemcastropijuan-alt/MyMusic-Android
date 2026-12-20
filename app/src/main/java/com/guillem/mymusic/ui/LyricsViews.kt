@@ -197,10 +197,10 @@ private fun SyncedLyrics(lines: List<LyricLine>, style: LyricsStyle) {
     LaunchedEffect(current) {
         if (current >= 0) {
             val viewport = state.layoutInfo.viewportSize.height
-            state.animateScrollToItem(current, -viewport / 3)
+            state.animateScrollToItem(current, -(viewport * 0.27f).toInt())
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(vertical = 140.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(top = 12.dp, bottom = 260.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         items(lines.size, key = { lines[it].id }) { i ->
             val line = lines[i]
             Text(

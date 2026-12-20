@@ -12,6 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -104,7 +110,9 @@ fun Root() {
     val position = pager.currentPage + pager.currentPageOffsetFraction
     val miniAlpha = if (nowIndex < 0) 1f else abs(position - nowIndex).coerceIn(0f, 1f)
 
-    val topColor = if (router.tab == AppTab.nowPlaying && player.current != null) nowPlayingTopColor() else palette.background
+    // La franja de arriba (hora, batería) se funde mientras deslizas hacia Sonando o desde él
+    val npTop = if (player.current != null && nowIndex >= 0) nowPlayingTopColor() else palette.background
+    val topColor = androidx.compose.ui.graphics.lerp(npTop, palette.background, miniAlpha)
     // Iconos de la barra de estado (hora, batería) siempre visibles sobre el fondo de arriba
     val view = androidx.compose.ui.platform.LocalView.current
     val lightTop = topColor.luminance() > 0.42f
@@ -284,19 +292,40 @@ private fun ScreenContent(screen: Screen) {
     }
 }
 
-/** Barra de pestañas (abajo o arriba). Tocar la pestaña en la que ya estás vuelve a su pantalla principal. */
+/** Barra de pestañas (abajo o arriba), según el diseño. Tocar la pestaña en la que ya estás vuelve a su pantalla principal. */
 @Composable
 private fun TabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect: (AppTab) -> Unit) {
+    when (LocalSkin.current.tabBar) {
+        com.guillem.mymusic.data.Skin.TabBarStyle.spotify -> SpotifyTabBar(tabs, router, atTop, onSelect)
+        com.guillem.mymusic.data.Skin.TabBarStyle.floating -> FloatingTabBar(tabs, router, atTop, onSelect)
+        com.guillem.mymusic.data.Skin.TabBarStyle.textUnderline -> TextTabBar(tabs, router, atTop, onSelect)
+        com.guillem.mymusic.data.Skin.TabBarStyle.dots -> DotsTabBar(tabs, router, atTop, onSelect)
+        else -> ClassicTabBar(tabs, router, atTop, onSelect)
+    }
+}
+
+/** Fondo de la barra: siempre del color de fondo elegido (sin que se transparente nada) */
+@Composable
+private fun TabBarFrame(atTop: Boolean, divider: Boolean = true, background: androidx.compose.ui.graphics.Brush? = null, content: @Composable () -> Unit) {
     val palette = LocalPalette.current
-    val brand = accent
-    val labels = App.settings.prefs.showTabLabels
     Column(
         Modifier
             .fillMaxWidth()
-            .background(palette.bar)
+            .then(if (background != null) Modifier.background(background) else Modifier.background(palette.background))
             .then(if (atTop) Modifier else Modifier.navigationBarsPadding())
     ) {
-        if (!atTop) HorizontalDivider(color = palette.separator, thickness = 0.5.dp)
+        if (!atTop && divider) HorizontalDivider(color = palette.separator, thickness = 0.5.dp)
+        content()
+        if (atTop && divider) HorizontalDivider(color = palette.separator, thickness = 0.5.dp)
+    }
+}
+
+@Composable
+private fun ClassicTabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect: (AppTab) -> Unit) {
+    val palette = LocalPalette.current
+    val brand = accent
+    val labels = App.settings.prefs.showTabLabels
+    TabBarFrame(atTop) {
         Row(Modifier.fillMaxWidth()) {
             for (tab in tabs) {
                 val selected = router.tab == tab
@@ -316,7 +345,126 @@ private fun TabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect:
                 }
             }
         }
-        if (atTop) HorizontalDivider(color = palette.separator, thickness = 0.5.dp)
+    }
+}
+
+/** Diseño 1: iconos en blanco, la elegida más grande y en negrita, fundido hacia el fondo */
+@Composable
+private fun SpotifyTabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect: (AppTab) -> Unit) {
+    val palette = LocalPalette.current
+    val labels = App.settings.prefs.showTabLabels
+    val fade = androidx.compose.ui.graphics.Brush.verticalGradient(
+        if (atTop) listOf(palette.background, palette.background.copy(alpha = 0.85f)) else listOf(palette.background.copy(alpha = 0.85f), palette.background)
+    )
+    TabBarFrame(atTop, divider = false, background = fade) {
+        Row(Modifier.fillMaxWidth()) {
+            for (tab in tabs) {
+                val selected = router.tab == tab
+                val scale by androidx.compose.animation.core.animateFloatAsState(if (selected) 1.08f else 1f, label = "s")
+                Column(
+                    Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, indication = null) { onSelect(tab) }
+                        .padding(top = 10.dp, bottom = if (atTop) 8.dp else 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(tabIcon(tab), tab.title, tint = if (selected) palette.primary else palette.secondary, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+                    if (labels) Text(
+                        tab.title, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) palette.primary else palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Diseño 2: cápsula flotante con la pestaña elegida resaltada */
+@Composable
+private fun FloatingTabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect: (AppTab) -> Unit) {
+    val palette = LocalPalette.current
+    val brand = accent
+    val labels = App.settings.prefs.showTabLabels
+    TabBarFrame(atTop, divider = false) {
+        Row(
+            Modifier
+                .padding(start = 14.dp, end = 14.dp, top = if (atTop) 4.dp else 6.dp, bottom = 6.dp)
+                .fillMaxWidth()
+                .shadow(14.dp, androidx.compose.foundation.shape.CircleShape)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(palette.card)
+                .padding(5.dp)
+        ) {
+            for (tab in tabs) {
+                val selected = router.tab == tab
+                val bg by androidx.compose.animation.animateColorAsState(if (selected) palette.primary.copy(alpha = 0.1f) else androidx.compose.ui.graphics.Color.Transparent, label = "bg")
+                Column(
+                    Modifier.weight(1f).clip(androidx.compose.foundation.shape.CircleShape).background(bg)
+                        .clickable(remember { MutableInteractionSource() }, indication = null) { onSelect(tab) }
+                        .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BouncyTabIcon(tab, selected, if (selected) brand else palette.primary.copy(alpha = 0.75f), 22.dp)
+                    if (labels) Text(
+                        tab.title, fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (selected) brand else palette.primary.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Diseño 3: solo texto, con una raya debajo de la elegida */
+@Composable
+private fun TextTabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect: (AppTab) -> Unit) {
+    val palette = LocalPalette.current
+    val brand = accent
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    TabBarFrame(atTop) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(start = 18.dp, end = 18.dp, top = if (atTop) 6.dp else 10.dp, bottom = if (atTop) 0.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(22.dp)
+        ) {
+            for (tab in tabs) {
+                val selected = router.tab == tab
+                Column(
+                    Modifier.width(IntrinsicSize.Max).clickable(remember { MutableInteractionSource() }, indication = null) { onSelect(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        tab.title.uppercase(), fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (selected) brand else palette.secondary, maxLines = 1
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(3.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (selected) brand else androidx.compose.ui.graphics.Color.Transparent))
+                }
+            }
+        }
+    }
+}
+
+/** Diseño 4: iconos redondeados, una burbuja y un punto debajo de la elegida */
+@Composable
+private fun DotsTabBar(tabs: List<AppTab>, router: Router, atTop: Boolean, onSelect: (AppTab) -> Unit) {
+    val palette = LocalPalette.current
+    val brand = accent
+    TabBarFrame(atTop) {
+        Row(Modifier.fillMaxWidth()) {
+            for (tab in tabs) {
+                val selected = router.tab == tab
+                val bubble by androidx.compose.animation.animateColorAsState(if (selected) brand.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent, label = "b")
+                Column(
+                    Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, indication = null) { onSelect(tab) }
+                        .padding(top = 6.dp, bottom = if (atTop) 4.dp else 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.size(44.dp, 34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(bubble), contentAlignment = Alignment.Center) {
+                        BouncyTabIcon(tab, selected, if (selected) brand else palette.secondary, 23.dp)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Box(Modifier.size(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (selected) brand else androidx.compose.ui.graphics.Color.Transparent))
+                }
+            }
+        }
     }
 }
 

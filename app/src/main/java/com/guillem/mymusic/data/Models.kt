@@ -41,6 +41,8 @@ data class Playlist(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val songIDs: List<String> = emptyList(),
+    /** Orden elegido ("title:asc"…). null = manual. Las canciones nuevas se colocan en su sitio. */
+    val sort: String? = null,
 )
 
 data class Album(

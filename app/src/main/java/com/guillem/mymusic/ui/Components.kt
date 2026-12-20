@@ -55,6 +55,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -208,21 +211,25 @@ fun SongRow(
 ) {
     val player = App.player
     val palette = LocalPalette.current
+    val skin = LocalSkin.current
     val isCurrent = player.current?.id == song.id
     var menu by remember { mutableStateOf(false) }
+    val compact = skin == com.guillem.mymusic.data.Skin.musicolet
+    val artSize = skin.rowArtwork.dp
+    val shape = RoundedCornerShape(skin.rowCorner.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = { if (showMenu) menu = true })
-            .padding(start = 16.dp, end = if (showMenu) 0.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = if (showMenu) 0.dp else 16.dp, top = if (compact) 4.dp else 6.dp, bottom = if (compact) 4.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         leading?.invoke()
         if (showArtwork) {
-            Box(Modifier.size(48.dp)) {
-                Artwork(song, Modifier.size(48.dp))
+            Box(Modifier.size(artSize)) {
+                Artwork(song, Modifier.size(artSize), skin.rowCorner.dp)
                 if (isCurrent) Box(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.45f)),
+                    Modifier.fillMaxSize().clip(shape).background(Color.Black.copy(alpha = 0.45f)),
                     contentAlignment = Alignment.Center
                 ) { PlayingIndicator(player.isPlaying, Color.White) }
             }
@@ -230,14 +237,18 @@ fun SongRow(
         }
         Column(Modifier.weight(1f)) {
             Text(
-                song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp,
-                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = if (compact) 15.sp else 16.sp,
+                fontWeight = if (isCurrent || skin.rowTitleBold) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (isCurrent) accent else palette.primary
             )
-            Text("${song.artist} · ${song.album}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = palette.secondary)
+            Text(
+                if (skin.rowShowsAlbum) "${song.artist} · ${song.album}" else song.artist,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = if (compact) 12.sp else 14.sp, color = palette.secondary
+            )
         }
         if (trailing != null) trailing() else if (isCurrent && !showArtwork) PlayingIndicator(player.isPlaying, accent)
-        else Text(song.duration.mmss(), fontSize = 12.sp, color = palette.tertiary, modifier = Modifier.padding(start = 8.dp))
+        else if (skin.rowTrailing == com.guillem.mymusic.data.Skin.RowTrailing.duration)
+            Text(song.duration.mmss(), fontSize = 12.sp, color = palette.tertiary, modifier = Modifier.padding(start = 8.dp))
         if (showMenu) {
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp, 44.dp)) {
@@ -285,24 +296,65 @@ fun MenuItem(text: String, icon: ImageVector? = null, destructive: Boolean = fal
 fun PlayShuffleButtons(songs: List<Song>, name: String, modifier: Modifier = Modifier) {
     val player = App.player
     val palette = LocalPalette.current
+    val skin = LocalSkin.current
     var menu by remember { mutableStateOf(false) }
     val enabled = songs.isNotEmpty()
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pill(t("Reproducir"), Icons.Rounded.PlayArrow, enabled) { player.playInOrder(songs, name) }
-        Pill(t("Aleatorio"), Icons.Rounded.Shuffle, enabled) { player.shufflePlay(songs, name) }
+    @Composable
+    fun newQueueMenu(m: Modifier) {
         Box {
-            Box(
-                Modifier
-                    .size(46.dp, 47.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(palette.fill)
-                    .clickable(enabled) { menu = true },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.MoreHoriz, null, tint = accent) }
+            Box(m.clickable(enabled) { menu = true }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.MoreHoriz, null, tint = if (skin == com.guillem.mymusic.data.Skin.original) accent else palette.secondary)
+            }
             DropdownMenu(menu, { menu = false }) {
                 MenuItem(t("Reproducir en una cola nueva"), Icons.Rounded.Add) { menu = false; player.playInNewQueue(songs, name) }
                 MenuItem(t("Aleatorio en una cola nueva"), Icons.Rounded.Shuffle) { menu = false; player.playInNewQueue(songs, name, shuffle = true) }
             }
+        }
+    }
+    val alpha = if (enabled) 1f else 0.5f
+    when (skin) {
+        com.guillem.mymusic.data.Skin.spotify -> Row(modifier.fillMaxWidth().alpha(alpha), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            // ⋯ a la izquierda; aleatorio y el gran botón verde a la derecha
+            newQueueMenu(Modifier.size(40.dp, 44.dp))
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { player.shufflePlay(songs, name) }, enabled = enabled) { Icon(Icons.Rounded.Shuffle, t("Aleatorio"), tint = palette.secondary, modifier = Modifier.size(28.dp)) }
+            Box(
+                Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF1DB954)).clickable(enabled) { player.playInOrder(songs, name) },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.PlayArrow, t("Reproducir"), tint = Color.Black, modifier = Modifier.size(32.dp)) }
+        }
+        com.guillem.mymusic.data.Skin.musicolet -> Row(modifier.fillMaxWidth().alpha(alpha), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Dos botones planos del color elegido
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(accent).clickable(enabled) { player.playInOrder(songs, name) }.padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = onColor(accent), modifier = Modifier.size(18.dp))
+                Text(" " + t("Reproducir"), color = onColor(accent), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).border(1.5.dp, accent, RoundedCornerShape(4.dp)).clickable(enabled) { player.shufflePlay(songs, name) }.padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Shuffle, null, tint = accent, modifier = Modifier.size(18.dp))
+                Text(" " + t("Aleatorio"), color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            newQueueMenu(Modifier.size(40.dp, 44.dp))
+        }
+        com.guillem.mymusic.data.Skin.vinyl -> Row(modifier.fillMaxWidth().alpha(alpha), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
+            // Botones redondos
+            Box(Modifier.size(54.dp).clip(CircleShape).background(palette.primary.copy(alpha = 0.1f)).clickable(enabled) { player.shufflePlay(songs, name) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Shuffle, t("Aleatorio"), tint = palette.primary)
+            }
+            Box(Modifier.size(74.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(accent).clickable(enabled) { player.playInOrder(songs, name) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, t("Reproducir"), tint = onColor(accent), modifier = Modifier.size(40.dp))
+            }
+            newQueueMenu(Modifier.size(54.dp).clip(CircleShape).background(palette.primary.copy(alpha = 0.1f)))
+        }
+        else -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill(t("Reproducir"), Icons.Rounded.PlayArrow, enabled) { player.playInOrder(songs, name) }
+            Pill(t("Aleatorio"), Icons.Rounded.Shuffle, enabled) { player.shufflePlay(songs, name) }
+            newQueueMenu(Modifier.size(46.dp, 47.dp).clip(RoundedCornerShape(12.dp)).background(palette.fill))
         }
     }
 }
@@ -555,7 +607,7 @@ fun AddToPlaylistSheet(songIDs: List<String>, onDismiss: () -> Unit) {
             }
         }
     }
-    if (showNew) TextInputDialog(t("Nueva playlist"), confirm = t("Crear"), onDismiss = { showNew = false }) { name ->
+    if (showNew) NewPlaylistSheet(onDismiss = { showNew = false }) { name ->
         val p = library.createPlaylist(name)
         library.add(songIDs, p.id)
     }
@@ -635,52 +687,145 @@ fun MiniPlayer(onOpen: () -> Unit) {
     val player = App.player
     val song = player.current ?: return
     val palette = LocalPalette.current
+    val skin = LocalSkin.current
     val tint = artworkColor(song)
-    Box(
-        Modifier
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .shadow(12.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(palette.card)
-            .background(tint.copy(alpha = 0.28f))
-            .clickable(onClick = onOpen)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(song, Modifier.size(44.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(song.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
-                Text(song.artist, fontSize = 12.sp, color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            IconButton(onClick = { player.togglePlayPause() }) {
-                Icon(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, modifier = Modifier.size(30.dp), tint = palette.primary)
-            }
-            IconButton(onClick = { player.next() }) {
-                Icon(Icons.Rounded.SkipNext, null, modifier = Modifier.size(26.dp), tint = palette.primary)
+    val library = App.library
+    @Composable
+    fun titles(m: Modifier, size: Int = 15, bold: Boolean = false, secondary: Color = palette.secondary, titleColor: Color = palette.primary) {
+        Column(m) {
+            Text(song.title, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold, fontSize = size.sp, maxLines = 1, color = titleColor, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
+            Text(song.artist, fontSize = 12.sp, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    @Composable
+    fun playPause(color: Color = palette.primary) {
+        IconButton(onClick = { player.togglePlayPause() }) {
+            Icon(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, modifier = Modifier.size(30.dp), tint = color)
+        }
+    }
+    @Composable
+    fun next(color: Color = palette.primary) {
+        IconButton(onClick = { player.next() }) { Icon(Icons.Rounded.SkipNext, null, modifier = Modifier.size(26.dp), tint = color) }
+    }
+    when (skin.mini) {
+        com.guillem.mymusic.data.Skin.MiniStyle.spotify -> {
+            // Tarjeta del color de la carátula, "añadir a favoritas" y raya de progreso abajo
+            val bg = androidx.compose.ui.graphics.lerp(Color.Black, tint, 0.55f).forWhiteText()
+            val fav = library.isFavorite(song)
+            Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).clip(RoundedCornerShape(8.dp)).background(bg).clickable(onClick = onOpen)) {
+                Row(Modifier.fillMaxWidth().padding(start = 7.dp, end = 4.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(song, Modifier.size(40.dp), 4.dp)
+                    Spacer(Modifier.width(10.dp))
+                    titles(Modifier.weight(1f), 14, true, Color.White.copy(alpha = 0.7f), Color.White)
+                    IconButton(onClick = { library.toggleFavorite(song) }) {
+                        Icon(if (fav) Icons.Rounded.CheckCircle else Icons.Rounded.AddCircleOutline, null, tint = if (fav) Color(0xFF1DB954) else Color.White)
+                    }
+                    playPause(Color.White)
+                }
+                MiniProgress(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp), Color.White, track = Color.White.copy(alpha = 0.25f))
             }
         }
-        MiniProgress(Modifier.align(Alignment.BottomStart), palette.primary)
+        com.guillem.mymusic.data.Skin.MiniStyle.pill -> {
+            // Cápsula flotante
+            Box(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp, top = 4.dp).shadow(14.dp, CircleShape).clip(CircleShape).background(palette.card).clickable(onClick = onOpen)) {
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(song, Modifier.size(38.dp), 19.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(song.title, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, color = palette.primary, modifier = Modifier.weight(1f).basicMarquee(initialDelayMillis = 3000))
+                    playPause()
+                    next()
+                }
+            }
+        }
+        com.guillem.mymusic.data.Skin.MiniStyle.flat -> {
+            // Barra plana de lado a lado, con anterior/siguiente
+            Box(Modifier.fillMaxWidth().background(palette.card).clickable(onClick = onOpen)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(song, Modifier.size(42.dp), 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    titles(Modifier.weight(1f))
+                    IconButton(onClick = { player.previous() }) { Icon(Icons.Rounded.SkipPrevious, null, tint = palette.primary) }
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(accent).clickable { player.togglePlayPause() }, contentAlignment = Alignment.Center) {
+                        Icon(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = onColor(accent))
+                    }
+                    IconButton(onClick = { player.next() }) { Icon(Icons.Rounded.SkipNext, null, tint = palette.primary) }
+                }
+                MiniProgress(Modifier.align(Alignment.TopStart), accent, track = Color.Transparent, height = 2.dp)
+            }
+        }
+        com.guillem.mymusic.data.Skin.MiniStyle.round -> {
+            // Un disco que gira y un anillo de progreso
+            Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).shadow(12.dp, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).background(palette.card).clickable(onClick = onOpen)) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SpinningDisc(song, 46.dp, player.isPlaying)
+                    Spacer(Modifier.width(12.dp))
+                    titles(Modifier.weight(1f), bold = true)
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable { player.togglePlayPause() }, contentAlignment = Alignment.Center) {
+                        RingProgress(Modifier.fillMaxSize(), accent, palette.primary.copy(alpha = 0.15f))
+                        Icon(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = palette.primary, modifier = Modifier.size(22.dp))
+                    }
+                    next()
+                }
+            }
+        }
+        else -> Box(
+            Modifier
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .shadow(12.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.card)
+                .background(tint.copy(alpha = 0.28f))
+                .clickable(onClick = onOpen)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(song, Modifier.size(44.dp))
+                Spacer(Modifier.width(12.dp))
+                titles(Modifier.weight(1f))
+                playPause()
+                next()
+            }
+            MiniProgress(Modifier.align(Alignment.BottomStart), palette.primary)
+        }
     }
 }
 
-/** Progreso del mini reproductor (solo esto se redibuja con el tiempo) */
+/** Anillo con el progreso de la canción */
 @Composable
-private fun MiniProgress(modifier: Modifier, color: Color) {
+private fun RingProgress(modifier: Modifier, color: Color, track: Color) {
+    val player = App.player
+    var progress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(player.current?.id) {
+        while (true) {
+            val d = player.duration
+            progress = if (d > 0) (player.currentTime / d).toFloat().coerceIn(0f, 1f) else 0f
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    androidx.compose.foundation.Canvas(modifier.padding(2.dp)) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawArc(track, 0f, 360f, false, style = stroke)
+        drawArc(color, -90f, 360f * progress, false, style = stroke)
+    }
+}
+
+@Composable
+private fun MiniProgress(modifier: Modifier, color: Color, track: Color? = null, height: Dp = 2.dp) {
     val player = App.player
     val progress = if (player.duration > 0) (player.currentTime / player.duration).toFloat().coerceIn(0f, 1f) else 0f
-    run {
-        Box(
-            modifier
-                .padding(start = 14.dp, end = 14.dp, bottom = 3.dp)
-                .fillMaxWidth(progress)
-                .height(2.dp)
-                .clip(CircleShape)
-                .background(color.copy(alpha = 0.7f))
-        )
-    }
+    if (track != null) {
+        Box(modifier.fillMaxWidth().height(height).background(track)) {
+            Box(Modifier.fillMaxWidth(progress).height(height).background(color))
+        }
+    } else Box(
+        modifier
+            .padding(start = 14.dp, end = 14.dp, bottom = 3.dp)
+            .fillMaxWidth(progress)
+            .height(height)
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.7f))
+    )
 }
 
-/** Color principal de la carátula (para teñir el reproductor y las cabeceras) */
 @Composable
 fun artworkColor(song: Song?): Color {
     val fallback = Color(0x99FF2D55)
@@ -795,14 +940,14 @@ val ContentBorder = Modifier.border(0.5.dp, Color(0x14FFFFFF), RoundedCornerShap
 
 /** Foto del artista; mientras no hay, la carátula de una de sus canciones */
 @Composable
-fun ArtistPhoto(name: String, fallback: Song?, size: Dp) {
+fun ArtistPhoto(name: String, fallback: Song?, size: Dp, shape: androidx.compose.ui.graphics.Shape = CircleShape, modifier: Modifier = Modifier) {
     val store = com.guillem.mymusic.data.ArtistPhotoStore
     val v = store.version
     androidx.compose.runtime.LaunchedEffect(name) { store.request(name) }
     val key = store.cacheKey(name) + "#" + v
     val bmp = rememberBitmap(key) { store.file(name).takeIf { it.exists() }?.let { ArtworkCache.load(store.cacheKey(name), it) } }
-    Box(Modifier.size(size).clip(CircleShape)) {
+    Box(modifier.size(size).clip(shape)) {
         if (bmp != null) Image(bmp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Artwork(fallback, Modifier.size(size), size / 2, level = if (size > 100.dp) 2 else 0)
+        else Artwork(fallback, Modifier.size(size), 0.dp, level = if (size > 100.dp) 2 else 0)
     }
 }

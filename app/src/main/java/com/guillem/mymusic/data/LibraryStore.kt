@@ -560,8 +560,41 @@ class LibraryStore(private val context: Context) {
 
     fun add(songIDs: List<String>, playlistID: String) {
         playlists = playlists.map { p ->
-            if (p.id != playlistID) p else p.copy(songIDs = p.songIDs + songIDs.filter { it !in p.songIDs }.distinct())
+            if (p.id != playlistID) p else applySort(p.copy(songIDs = p.songIDs + songIDs.filter { it !in p.songIDs }.distinct()))
         }
+        savePlaylists()
+    }
+
+    /** Ordena una playlist y se queda recordado (null = orden manual) */
+    fun sortPlaylist(id: String, sort: SongSort?, ascending: Boolean) {
+        playlists = playlists.map { p ->
+            if (p.id != id) p else if (sort == null) p.copy(sort = null)
+            else applySort(p.copy(sort = sort.name + ":" + if (ascending) "asc" else "desc"))
+        }
+        savePlaylists()
+    }
+
+    /** Coloca las canciones según el orden guardado de la playlist */
+    private fun applySort(p: Playlist): Playlist {
+        val raw = p.sort ?: return p
+        val sort = runCatching { SongSort.valueOf(raw.substringBefore(':')) }.getOrNull() ?: return p
+        val asc = raw.substringAfter(':', "asc") != "desc"
+        val m = byID
+        val known = p.songIDs.mapNotNull { m[it] }
+        val unknown = p.songIDs.filter { it !in m }
+        val needsStats = sort == SongSort.plays || sort == SongSort.lastPlayed
+        val sorted = sort.sorted(known, asc,
+            if (needsStats) App.stats.playCounts() else emptyMap(),
+            if (needsStats) App.stats.lastPlayedDates() else emptyMap())
+        return p.copy(songIDs = sorted.map { it.id } + unknown)
+    }
+
+    /** Cambia el orden de las playlists en Biblioteca */
+    fun movePlaylist(from: Int, to: Int) {
+        val list = playlists.toMutableList()
+        if (from !in list.indices || to !in list.indices) return
+        list.add(to, list.removeAt(from))
+        playlists = list
         savePlaylists()
     }
 
@@ -571,7 +604,7 @@ class LibraryStore(private val context: Context) {
     }
 
     fun setSongs(list: List<Song>, playlistID: String) {
-        playlists = playlists.map { p -> if (p.id != playlistID) p else p.copy(songIDs = list.map { it.id }) }
+        playlists = playlists.map { p -> if (p.id != playlistID) p else p.copy(songIDs = list.map { it.id }, sort = null) }
         savePlaylists()
     }
 

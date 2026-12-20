@@ -105,6 +105,11 @@ fun SearchScreen() {
                             }
                         }
                     }
+                    val skin = LocalSkin.current
+                    if (skin != com.guillem.mymusic.data.Skin.original && skin != com.guillem.mymusic.data.Skin.musicolet) item(key = "browse") {
+                        Text(t("Explorar todo"), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = palette.primary, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 10.dp))
+                        BrowseGenresGrid { id -> router.push(tab, Screen.GroupSongs(com.guillem.mymusic.data.GroupKind.GENRE, id)) }
+                    }
                     if (recent.isNotEmpty()) {
                         item {
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

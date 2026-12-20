@@ -1,5 +1,6 @@
 package com.guillem.mymusic.ui
 
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -185,6 +186,8 @@ fun CustomizeScreen() {
 
     ScreenFrame(t("Personalización"), false) { bottom ->
         LazyColumn(Modifier.fillMaxSize().background(palette.grouped), state = listState, contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+            // Diseño completo de la interfaz y diseños guardados
+            item(key = "styles") { Column { StylePicker() } }
             item { SectionHeader(t("Pestañas")) }
             items(order.size, key = { "tab:${order[it].name}" }, contentType = { "reorder" }) { i ->
                 val tab = order[i]
@@ -244,6 +247,8 @@ fun CustomizeScreen() {
                     ChoiceRow(t("Al tocar la carátula"), ArtworkTapAction.entries.map { it to it.label }, prefs.artworkTap) { v -> settings.update { it.copy(artworkTap = v) } }
                     RowDivider()
                     ToggleRow(t("Mini reproductor"), prefs.showMiniPlayer) { v -> settings.update { it.copy(showMiniPlayer = v) } }
+                    RowDivider()
+                    ToggleRow(t("Tiempo que queda a la izquierda"), settings.timeRightOnLeft) { settings.chooseTimeRightOnLeft(it) }
                 }
             }
             item {
@@ -296,6 +301,39 @@ fun CustomizeScreen() {
                         Text(settings.accent.label, fontSize = 13.sp, color = palette.secondary)
                     }
                     RowDivider()
+                    // Color del fondo de toda la app
+                    Column(Modifier.padding(16.dp)) {
+                        Text(t("Fondo"), fontSize = 16.sp)
+                        Spacer(Modifier.height(10.dp))
+                        val options: List<AccentChoice?> = listOf(null) + AccentChoice.entries
+                        options.chunked(6).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                for (c in row) {
+                                    val selected = prefs.backgroundChoice == c
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        if (c == null) Box(
+                                            Modifier.size(34.dp).clip(CircleShape).background(Color.Gray.copy(alpha = 0.25f))
+                                                .border(1.5.dp, palette.secondary, CircleShape).clickable { settings.update { it.copy(backgroundTint = null) } },
+                                            contentAlignment = Alignment.Center
+                                        ) { Icon(if (selected) Icons.Rounded.Check else Icons.Rounded.Block, null, tint = if (selected) palette.primary else palette.secondary, modifier = Modifier.size(18.dp)) }
+                                        else Box(
+                                            Modifier.size(34.dp).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(c.color, Color.Black, 0.45f))
+                                                .clickable { settings.update { it.copy(backgroundTint = c.name) } },
+                                            contentAlignment = Alignment.Center
+                                        ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                                    }
+                                }
+                                repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                    RowDivider()
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(t("Barra para bajar rápido en Álbumes"), fontSize = 16.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Segmented(listOf(false to t("Derecha"), true to t("Izquierda")), settings.scrollerOnLeft) { settings.chooseScrollerOnLeft(it) }
+                    }
+                    RowDivider()
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Text(t("Columnas de álbumes"), fontSize = 16.sp)
                         Spacer(Modifier.height(6.dp))
@@ -305,7 +343,7 @@ fun CustomizeScreen() {
             }
             item {
                 Group {
-                    SettingRow(t("Volver al diseño original"), titleColor = Color(0xFFFF3B30), onClick = { settings.reset() })
+                    SettingRow(t("Volver al diseño original"), titleColor = Color(0xFFFF3B30), onClick = { settings.reset(); settings.applySkin(com.guillem.mymusic.data.Skin.original) })
                 }
             }
         }

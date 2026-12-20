@@ -83,6 +83,14 @@ import com.guillem.mymusic.player.RepeatMode
 import com.guillem.mymusic.t
 import com.guillem.mymusic.tf
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.ui.text.style.TextOverflow
 
 /** Sonando: carátula, título, barra de tiempo y controles */
 @OptIn(ExperimentalFoundationApi::class)
@@ -113,86 +121,226 @@ fun NowPlayingScreen() {
     fun toggleLyrics() { showLyrics = !showLyrics; App.settings.putBool("showLyrics", showLyrics) }
     val scale by animateFloatAsState(if (player.isPlaying) 1f else 0.86f, spring(dampingRatio = 0.6f), label = "art")
     val white = Color.White
+    val skin = LocalSkin.current
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(nowPlayingTopColor(), tint.copy(alpha = 0.75f).compositeOver(Color.Black), Color.Black)))
-    ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
-            // De dónde viene la música
-            Column(
-                Modifier.fillMaxWidth().padding(top = 10.dp).clickable(remember { MutableInteractionSource() }, null) { router.goTo(AppTab.queue) },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(t("REPRODUCIENDO DESDE"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = white.copy(alpha = 0.6f))
-                Text(player.activeQueueName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = white, maxLines = 1)
+    fun artworkTapped() {
+        when (prefs.artworkTap) {
+            ArtworkTapAction.nothing -> {}
+            ArtworkTapAction.lyrics -> toggleLyrics()
+            ArtworkTapAction.artwork -> bigArtwork = true
+            ArtworkTapAction.playPause -> player.togglePlayPause()
+        }
+    }
+
+    // La letra, si está abierta; si no, lo que pase el diseño
+    @Composable
+    fun ColumnScope.artOrLyrics(vertical: androidx.compose.ui.unit.Dp, art: @Composable (side: androidx.compose.ui.unit.Dp) -> Unit) {
+        if (showLyrics) Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+            LyricsPanel(song) { toggleLyrics() }
+        } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = vertical), contentAlignment = Alignment.Center) {
+            val side = minOf(maxWidth, maxHeight)
+            Box(Modifier.pointerInput(prefs.artworkTap) { detectTapGestures { artworkTapped() } }) { art(side) }
+        }
+    }
+
+    @Composable
+    fun moreMenu() {
+        Box {
+            Box {
+                SmallAction(Icons.Rounded.MoreHoriz, false) { menu = true }
+                if (player.sleepTimerActive) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(7.dp).clip(CircleShape).background(accent))
             }
+            DropdownMenu(menu, { menu = false }) {
+                MenuItem(t("Añadir o quitar de playlist"), Icons.AutoMirrored.Rounded.PlaylistAdd) { menu = false; router.addToPlaylist = listOf(song.id) }
+                MenuItem(t("Velocidad y tono"), Icons.Rounded.Speed) { menu = false; showSpeed = true }
+                MenuItem(t("Editar etiquetas"), Icons.Rounded.Edit) { menu = false; router.tagEditor = listOf(song) }
+                MenuItem(t("Cambiar carátula"), Icons.Rounded.Image) { menu = false; router.artworkEditor = listOf(song) }
+                MenuItem(if (player.sleepTimerActive) t("Temporizador (activo)") else t("Temporizador"), Icons.Rounded.Bedtime) { menu = false; showSleep = true }
+            }
+        }
+    }
 
-            // Carátula o letra
-            if (showLyrics) Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
-                LyricsPanel(song) { toggleLyrics() }
-            } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-                val side = minOf(maxWidth, maxHeight)
-                Box(
-                    Modifier
-                        .size(side)
-                        .scale(scale)
-                        .shadow(30.dp, RoundedCornerShape(16.dp))
-                        .pointerInput(prefs.artworkTap) {
-                            detectTapGestures {
-                                when (prefs.artworkTap) {
-                                    ArtworkTapAction.nothing -> {}
-                                    ArtworkTapAction.lyrics -> toggleLyrics()
-                                    ArtworkTapAction.artwork -> bigArtwork = true
-                                    ArtworkTapAction.playPause -> player.togglePlayPause()
-                                }
+    @Composable
+    fun favoriteButton(onIcon: ImageVector = Icons.Rounded.Favorite, offIcon: ImageVector = Icons.Rounded.FavoriteBorder, onColor: Color = App.settings.accent.color.lightenTo(0.12f)) {
+        IconButton(onClick = { library.toggleFavorite(song) }) {
+            Icon(if (favorite) onIcon else offIcon, null, tint = if (favorite) onColor else white.copy(alpha = 0.85f), modifier = Modifier.size(26.dp))
+        }
+    }
+
+    @Composable
+    fun transport(prev: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, play: @Composable () -> Unit) {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            BigButton(Icons.Rounded.SkipPrevious, prev) { player.previous() }
+            Box(Modifier.clip(CircleShape).clickable { player.togglePlayPause() }) { play() }
+            BigButton(Icons.Rounded.SkipNext, prev) { player.next() }
+        }
+    }
+    val playIcon = if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
+    val repeatIcon = if (player.repeatMode == RepeatMode.one) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat
+
+    val background: Brush = when (skin) {
+        // Degradado del color de la carátula a negro, sin difuminar
+        com.guillem.mymusic.data.Skin.spotify -> Brush.verticalGradient(listOf(nowPlayingTopColor(), androidx.compose.ui.graphics.lerp(Color.Black, tint, 0.45f), Color(0xFF121212)))
+        // Liso y oscuro
+        com.guillem.mymusic.data.Skin.musicolet -> androidx.compose.ui.graphics.lerp(Color(0xFF141414), tint, 0.3f).let { Brush.verticalGradient(listOf(it, it)) }
+        else -> Brush.verticalGradient(listOf(nowPlayingTopColor(), tint.copy(alpha = 0.75f).compositeOver(Color.Black), Color.Black))
+    }
+
+    Box(Modifier.fillMaxSize().background(background)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
+            when (skin) {
+                com.guillem.mymusic.data.Skin.spotify -> {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { router.goTo(AppTab.queue) }) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = white, modifier = Modifier.size(30.dp)) }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(t("REPRODUCIENDO DESDE"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = white.copy(alpha = 0.7f))
+                            Text(player.activeQueueName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = white, maxLines = 1)
+                        }
+                        moreMenu()
+                    }
+                    artOrLyrics(30.dp) { side -> Box(Modifier.size(side).shadow(16.dp, RoundedCornerShape(8.dp))) { Artwork(song, Modifier.size(side), 8.dp, level = 2) } }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, fontSize = 24.sp, fontWeight = FontWeight.Black, color = white, maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
+                            Text(song.artist, fontSize = 17.sp, color = white.copy(alpha = 0.7f), maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
+                        }
+                        favoriteButton(Icons.Rounded.CheckCircle, Icons.Rounded.AddCircleOutline, Color(0xFF1DB954))
+                    }
+                    PlayerScrub(Modifier.padding(top = 14.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { player.toggleShuffle() }) { Icon(Icons.Rounded.Shuffle, null, tint = if (player.isShuffled) Color(0xFF1DB954) else white) }
+                        transport(30.dp, Modifier.weight(1f)) {
+                            Box(Modifier.size(68.dp).clip(CircleShape).background(white), contentAlignment = Alignment.Center) { Icon(playIcon, null, tint = Color.Black, modifier = Modifier.size(36.dp)) }
+                        }
+                        IconButton(onClick = { player.cycleRepeat() }) { Icon(repeatIcon, null, tint = if (player.repeatMode != RepeatMode.off) Color(0xFF1DB954) else white) }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SmallAction(Icons.Rounded.Speed, player.playbackRate != 1f || player.pitchSemitones != 0f) { showSpeed = true }
+                        Spacer(Modifier.weight(1f))
+                        SmallAction(Icons.Rounded.FormatQuote, showLyrics) { toggleLyrics() }
+                        SmallAction(Icons.AutoMirrored.Rounded.QueueMusic, false) { router.goTo(AppTab.queue) }
+                    }
+                }
+                com.guillem.mymusic.data.Skin.musicolet -> {
+                    val brand = App.settings.accent.color.lightenTo(0.12f)
+                    val upNext = player.queue.getOrNull(player.index + 1)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable(remember { MutableInteractionSource() }, null) { router.goTo(AppTab.queue) }, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.FormatListNumbered, null, tint = brand)
+                        Spacer(Modifier.width(10.dp))
+                        Text(player.activeQueueName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = white, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                        Spacer(Modifier.width(10.dp))
+                        Text("${player.index + 1}/${player.queue.size}", fontSize = 12.sp, color = white.copy(alpha = 0.6f))
+                        Spacer(Modifier.weight(1f))
+                        moreMenu()
+                    }
+                    artOrLyrics(18.dp) { side -> Artwork(song, Modifier.size(side * 0.94f), 4.dp, level = 2) }
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(song.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = white, maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
+                        Text("${song.artist} — ${song.album}", fontSize = 15.sp, color = white.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    PlayerScrub(Modifier.padding(top = 12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        SmallAction(Icons.Rounded.Shuffle, player.isShuffled) { player.toggleShuffle() }
+                        SmallAction(repeatIcon, player.repeatMode != RepeatMode.off) { player.cycleRepeat() }
+                        SmallAction(Icons.Rounded.FormatQuote, showLyrics) { toggleLyrics() }
+                        favoriteButton()
+                        SmallAction(Icons.Rounded.Speed, player.playbackRate != 1f || player.pitchSemitones != 0f) { showSpeed = true }
+                    }
+                    transport(26.dp, Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                        Box(Modifier.size(72.dp).shadow(10.dp, CircleShape, ambientColor = brand, spotColor = brand).clip(CircleShape).background(brand), contentAlignment = Alignment.Center) {
+                            Icon(playIcon, null, tint = onColor(brand), modifier = Modifier.size(36.dp))
+                        }
+                    }
+                    // Lo que suena después
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).clip(RoundedCornerShape(6.dp)).background(white.copy(alpha = 0.07f))
+                            .clickable { router.goTo(AppTab.queue) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t("SIGUIENTE"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = brand)
+                        Spacer(Modifier.width(8.dp))
+                        Text(upNext?.let { "${it.title} · ${it.artist}" } ?: "—", fontSize = 12.sp, color = white.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                com.guillem.mymusic.data.Skin.vinyl -> {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SmallAction(Icons.AutoMirrored.Rounded.QueueMusic, false) { router.goTo(AppTab.queue) }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Text(
+                                player.activeQueueName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = white, maxLines = 1,
+                                modifier = Modifier.clip(CircleShape).background(white.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                        moreMenu()
+                    }
+                    artOrLyrics(26.dp) { side -> SpinningDisc(song, side, player.isPlaying, Modifier.shadow(24.dp, CircleShape)) }
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(song.title, fontSize = 26.sp, fontWeight = FontWeight.Black, color = white, maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
+                        Text(song.artist, fontSize = 19.sp, color = white.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    PlayerScrub(Modifier.padding(top = 16.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SmallAction(Icons.Rounded.Shuffle, player.isShuffled) { player.toggleShuffle() }
+                        transport(28.dp, Modifier.weight(1f)) {
+                            Box(Modifier.size(84.dp).clip(CircleShape).background(white.copy(alpha = 0.16f)).border(1.5.dp, white.copy(alpha = 0.35f), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(playIcon, null, tint = white, modifier = Modifier.size(42.dp))
                             }
                         }
-                ) { Artwork(song, Modifier.size(side), 16.dp, level = 2) }
-            }
-
-            // Título y favorita
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(song.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = white, maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
-                    Text(song.artist, fontSize = 19.sp, color = white.copy(alpha = 0.7f), maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
-                }
-                Spacer(Modifier.width(12.dp))
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(white.copy(alpha = 0.12f)).clickable { library.toggleFavorite(song) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (favorite) App.settings.accent.color.lightenTo(0.12f) else white.copy(alpha = 0.85f))
-                }
-            }
-
-            PlayerScrub(Modifier.padding(top = 18.dp))
-
-            // Controles principales
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                BigButton(Icons.Rounded.SkipPrevious, 42.dp) { player.previous() }
-                BigButton(if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 72.dp) { player.togglePlayPause() }
-                BigButton(Icons.Rounded.SkipNext, 42.dp) { player.next() }
-            }
-
-            // Acciones secundarias
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                SmallAction(Icons.Rounded.Shuffle, player.isShuffled) { player.toggleShuffle() }
-                SmallAction(if (player.repeatMode == RepeatMode.one) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, player.repeatMode != RepeatMode.off) { player.cycleRepeat() }
-                SmallAction(Icons.Rounded.FormatQuote, showLyrics) { toggleLyrics() }
-                SmallAction(Icons.Rounded.Speed, player.playbackRate != 1f || player.pitchSemitones != 0f) { showSpeed = true }
-                Box {
-                    Box {
-                        SmallAction(Icons.Rounded.MoreHoriz, false) { menu = true }
-                        if (player.sleepTimerActive) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(7.dp).clip(CircleShape).background(accent))
+                        favoriteButton()
                     }
-                    DropdownMenu(menu, { menu = false }) {
-                        MenuItem(t("Añadir o quitar de playlist"), Icons.AutoMirrored.Rounded.PlaylistAdd) { menu = false; router.addToPlaylist = listOf(song.id) }
-                        MenuItem(t("Velocidad y tono"), Icons.Rounded.Speed) { menu = false; showSpeed = true }
-                        MenuItem(t("Editar etiquetas"), Icons.Rounded.Edit) { menu = false; router.tagEditor = listOf(song) }
-                        MenuItem(t("Cambiar carátula"), Icons.Rounded.Image) { menu = false; router.artworkEditor = listOf(song) }
-                        MenuItem(if (player.sleepTimerActive) t("Temporizador (activo)") else t("Temporizador"), Icons.Rounded.Bedtime) { menu = false; showSleep = true }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
+                        SmallAction(repeatIcon, player.repeatMode != RepeatMode.off) { player.cycleRepeat() }
+                        SmallAction(Icons.Rounded.FormatQuote, showLyrics) { toggleLyrics() }
+                        SmallAction(Icons.Rounded.Speed, player.playbackRate != 1f || player.pitchSemitones != 0f) { showSpeed = true }
+                    }
+                }
+                else -> {
+                    // De dónde viene la música (en el Diseño 2, solo la rayita de arriba)
+                    if (skin == com.guillem.mymusic.data.Skin.appleMusic) Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(38.dp, 5.dp).clip(CircleShape).background(white.copy(alpha = 0.35f)).clickable { router.goTo(AppTab.queue) })
+                    } else Column(
+                        Modifier.fillMaxWidth().padding(top = 10.dp).clickable(remember { MutableInteractionSource() }, null) { router.goTo(AppTab.queue) },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(t("REPRODUCIENDO DESDE"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = white.copy(alpha = 0.6f))
+                        Text(player.activeQueueName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = white, maxLines = 1)
+                    }
+
+                    artOrLyrics(22.dp) { side ->
+                        Box(Modifier.size(side).scale(scale).shadow(30.dp, RoundedCornerShape(16.dp))) { Artwork(song, Modifier.size(side), 16.dp, level = 2) }
+                    }
+
+                    // Título y favorita
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = white, maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
+                            Text(song.artist, fontSize = 19.sp, color = white.copy(alpha = 0.7f), maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 3000))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape).background(white.copy(alpha = 0.12f)).clickable { library.toggleFavorite(song) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, tint = if (favorite) App.settings.accent.color.lightenTo(0.12f) else white.copy(alpha = 0.85f))
+                        }
+                    }
+
+                    PlayerScrub(Modifier.padding(top = 18.dp))
+
+                    // Controles principales
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        BigButton(Icons.Rounded.SkipPrevious, 42.dp) { player.previous() }
+                        BigButton(playIcon, 72.dp) { player.togglePlayPause() }
+                        BigButton(Icons.Rounded.SkipNext, 42.dp) { player.next() }
+                    }
+
+                    // Acciones secundarias
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        SmallAction(Icons.Rounded.Shuffle, player.isShuffled) { player.toggleShuffle() }
+                        SmallAction(repeatIcon, player.repeatMode != RepeatMode.off) { player.cycleRepeat() }
+                        SmallAction(Icons.Rounded.FormatQuote, showLyrics) { toggleLyrics() }
+                        SmallAction(Icons.Rounded.Speed, player.playbackRate != 1f || player.pitchSemitones != 0f) { showSpeed = true }
+                        moreMenu()
                     }
                 }
             }
@@ -273,10 +421,21 @@ fun ScrubBar(time: Double, total: Double, modifier: Modifier = Modifier, onSeek:
             Box(Modifier.fillMaxWidth().height(height.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
             Box(Modifier.fillMaxWidth(fraction).height(height.dp).clip(CircleShape).background(Color.White))
         }
-        Row(Modifier.fillMaxWidth()) {
-            Text(shown.mmss(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = if (dragging) 0.95f else 0.6f))
+        // Al tocar el de la derecha: lo que queda ↔ la duración total. En Ajustes se pueden cambiar de lado.
+        val settings = App.settings
+        val labelColor = Color.White.copy(alpha = if (dragging) 0.95f else 0.6f)
+        val elapsed: @Composable () -> Unit = { Text(shown.mmss(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = labelColor) }
+        val end: @Composable () -> Unit = {
+            Text(
+                if (settings.timeShowsTotal) safe.mmss() else "-" + maxOf(0.0, safe - shown).mmss(),
+                fontSize = 12.sp, fontWeight = FontWeight.Medium, color = labelColor,
+                modifier = Modifier.clickable(remember { MutableInteractionSource() }, null) { settings.toggleTimeShowsTotal() }.padding(vertical = 6.dp)
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (settings.timeRightOnLeft) end() else elapsed()
             Spacer(Modifier.weight(1f))
-            Text("-" + maxOf(0.0, safe - shown).mmss(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = if (dragging) 0.95f else 0.6f))
+            if (settings.timeRightOnLeft) elapsed() else end()
         }
     }
 }
