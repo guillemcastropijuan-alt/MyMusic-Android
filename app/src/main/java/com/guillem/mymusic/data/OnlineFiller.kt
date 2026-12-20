@@ -224,7 +224,7 @@ object OnlineFiller {
 
     // MARK: - iTunes (gratis, sin cuenta; ~20 consultas por minuto)
 
-    private suspend fun throttle() {
+    internal suspend fun throttle() {
         val wait = 3200 - (System.currentTimeMillis() - lastITunes)
         if (wait > 0) delay(wait)
         lastITunes = System.currentTimeMillis()

@@ -27,9 +27,15 @@ class MainActivity : ComponentActivity() {
         // Permisos: leer la música del móvil (sin copiarla) y mostrar los controles en la notificación
         val wanted = buildList {
             add(com.guillem.mymusic.data.Paths.audioPermission())
+            if (Build.VERSION.SDK_INT <= 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), 1)
+        // Permiso del sistema para guardar la letra dentro de las canciones (se pide solo al usarlo)
+        com.guillem.mymusic.data.EmbeddedLyricsWriter.Access.launcher =
+            registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { r ->
+                com.guillem.mymusic.data.EmbeddedLyricsWriter.Access.done(r.resultCode == RESULT_OK)
+            }
         setContent {
             AppTheme {
                 Root()

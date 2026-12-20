@@ -289,6 +289,8 @@ private fun ScreenContent(screen: Screen) {
         Screen.SampleRates -> SampleRateScreen()
         is Screen.SampleRateSongs -> SampleRateSongsScreen(screen.rate)
         is Screen.SmartListDetail -> SmartListScreen(screen.id)
+        Screen.Quality -> QualityScreen()
+        is Screen.QualitySongs -> QualitySongsScreen(screen.sound, screen.tier)
     }
 }
 

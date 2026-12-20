@@ -1,5 +1,6 @@
 package com.guillem.mymusic.ui
 
+import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,9 +109,37 @@ fun SettingsScreen() {
                 RowDivider(58.dp)
                 SettingRow(t("Completar con internet"), Icons.Rounded.CloudDownload, Color(0xFF007AFF), onClick = { router.push(tab, Screen.CompleteData) })
                 RowDivider(58.dp)
+                SettingRow(t("Calidad de canciones y carátulas"), Icons.Rounded.Stars, Color(0xFF34C759), onClick = { router.push(tab, Screen.Quality) })
+                RowDivider(58.dp)
                 SettingRow(t("Frecuencia de las canciones"), Icons.Rounded.GraphicEq, Color(0xFFFF9500), onClick = { router.push(tab, Screen.SampleRates) })
                 RowDivider(58.dp)
                 SettingRow(t("Excluir"), Icons.Rounded.VisibilityOff, Color(0xFF8E8E93), value = if (library.excluded.isEmpty()) null else "${library.excluded.size}", onClick = { router.push(tab, Screen.Excluded) })
+            }
+        }
+        item {
+            // Guardar la letra también dentro de cada canción (MP3 y M4A)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+            var result by remember { mutableStateOf<String?>(null) }
+            Group(t("Letras"), t("Así la letra va con la canción si la pasas a otra app (como Musicolet) o a otro móvil. Funciona con MP3 y M4A.")) {
+                ToggleRow(t("Guardar la letra dentro del archivo"), settings.embedLyrics) { settings.chooseEmbedLyrics(it) }
+                RowDivider()
+                val p = progress
+                if (p != null) Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tf("Guardando… %lld de %lld", p.first, p.second), fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else SettingRow(t("Guardar ahora todas las letras en sus archivos"), titleColor = accent, onClick = {
+                    App.scope.launch {
+                        result = null
+                        val songs = library.songs
+                        val total = songs.count { com.guillem.mymusic.data.LyricsStore.hasCustom(it.id) }
+                        progress = 0 to total
+                        val done = com.guillem.mymusic.data.EmbeddedLyricsWriter.writeAll(context, songs) { a, b -> progress = a to b }
+                        progress = null
+                        result = tf("Guardadas %lld de %lld letras.", done, total)
+                    }
+                })
+                result?.let { Text(it, fontSize = 13.sp, color = LocalPalette.current.secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             }
         }
         item {

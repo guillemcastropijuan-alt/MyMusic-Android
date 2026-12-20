@@ -2,6 +2,7 @@ package com.guillem.mymusic.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.RandomAccessFile
@@ -45,6 +46,16 @@ object LyricsStore {
         if (text.isBlank()) f.delete() else {
             f.writeText(text)
             ignoreFile(songID).delete()
+            // Y también dentro del archivo de la canción, para que viaje con ella
+            // (si el sistema pide permiso, se hace luego desde Ajustes, todas de una vez)
+            if (EmbeddedLyricsWriter.isEnabled) {
+                val song = com.guillem.mymusic.App.library.allSongs.firstOrNull { it.id == songID }
+                if (song != null && EmbeddedLyricsWriter.supports(song)) com.guillem.mymusic.App.scope.launch {
+                    // No se toca el archivo mientras suena: se espera a que pase a otra canción
+                    while (com.guillem.mymusic.App.player.current?.id == songID) kotlinx.coroutines.delay(3000)
+                    runCatching { EmbeddedLyricsWriter.write(com.guillem.mymusic.App.instance, text, song) }
+                }
+            }
         }
     }
 

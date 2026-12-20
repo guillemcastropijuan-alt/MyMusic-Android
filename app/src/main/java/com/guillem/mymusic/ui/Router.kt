@@ -38,6 +38,8 @@ sealed interface Screen {
     data object SampleRates : Screen { override val key get() = "rates" }
     data class SampleRateSongs(val rate: Int) : Screen { override val key get() = "rate:$rate" }
     data class SmartListDetail(val id: String) : Screen { override val key get() = "smart:$id" }
+    data object Quality : Screen { override val key get() = "quality" }
+    data class QualitySongs(val sound: Boolean, val tier: String) : Screen { override val key get() = "quality:$sound:$tier" }
 }
 
 enum class SongListKind { singles, favorites, recentlyAdded, recentlyPlayed, notPlayed }
