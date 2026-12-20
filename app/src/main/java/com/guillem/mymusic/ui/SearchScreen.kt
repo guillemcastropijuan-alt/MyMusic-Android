@@ -83,6 +83,7 @@ fun SearchScreen() {
     val albums = if (q.isEmpty()) emptyList() else library.albums.filter { TextUtil.contains(it.name, q) || TextUtil.contains(it.artist, q) }.take(30)
     val artists = if (q.isEmpty()) emptyList() else library.artists(false).filter { TextUtil.contains(it.name, q) }.take(20)
 
+    val skin = LocalSkin.current
     Column(Modifier.fillMaxSize()) {
         TitleBar(t("Buscar"), true)
         SearchField(query, ::setQuery, t("Canciones, álbumes o artistas"))
@@ -105,7 +106,6 @@ fun SearchScreen() {
                             }
                         }
                     }
-                    val skin = LocalSkin.current
                     if (skin != com.guillem.mymusic.data.Skin.original && skin != com.guillem.mymusic.data.Skin.musicolet) item(key = "browse") {
                         Text(t("Explorar todo"), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = palette.primary, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 10.dp))
                         BrowseGenresGrid { id -> router.push(tab, Screen.GroupSongs(com.guillem.mymusic.data.GroupKind.GENRE, id)) }

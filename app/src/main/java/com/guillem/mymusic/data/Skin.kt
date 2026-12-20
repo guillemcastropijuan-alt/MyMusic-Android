@@ -106,11 +106,11 @@ enum class Skin {
 
 /** Cómo se ordena la cuadrícula de Álbumes */
 enum class AlbumSort {
-    name, artist, year, added, plays, lastPlayed, songs;
+    title, artist, year, added, plays, lastPlayed, songs;
 
     val label: String
         get() = when (this) {
-            name -> t("Nombre")
+            title -> t("Nombre")
             artist -> t("Artista")
             year -> t("Año")
             added -> t("Fecha en que se agregó")
@@ -119,17 +119,17 @@ enum class AlbumSort {
             songs -> t("Número de canciones")
         }
 
-    val isText: Boolean get() = this == name || this == artist
+    val isText: Boolean get() = this == title || this == artist
 
     /** Lo normal para cada uno: A→Z, o lo más nuevo / más escuchado primero */
     val defaultAscending: Boolean get() = isText
 
-    fun sorted(albums: List<Album>, ascending: Boolean, playCounts: Map<String, Int>, lastPlayed: Map<String, Long>): List<Album> {
+    fun sorted(albums: List<Album>, ascending: Boolean, counts: Map<String, Int>, dates: Map<String, Long>): List<Album> {
         fun number(a: Album): Double = when (this) {
             year -> (a.year ?: 0).toDouble()
             added -> a.songs.maxOfOrNull { it.added } ?: 0.0
-            plays -> a.songs.sumOf { playCounts[it.id] ?: 0 }.toDouble()
-            lastPlayed -> a.songs.mapNotNull { lastPlayed[it.id] }.maxOrNull()?.toDouble() ?: 0.0
+            plays -> a.songs.sumOf { counts[it.id] ?: 0 }.toDouble()
+            lastPlayed -> a.songs.mapNotNull { dates[it.id] }.maxOrNull()?.toDouble() ?: 0.0
             songs -> a.songs.size.toDouble()
             else -> 0.0
         }

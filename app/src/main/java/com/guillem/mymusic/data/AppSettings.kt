@@ -231,7 +231,7 @@ class AppSettings(context: Context) {
     fun chooseEmbedLyrics(v: Boolean) { embedLyrics = v; sp.edit().putBoolean("embedLyrics", v).apply() }
 
     /** Orden de la cuadrícula de Álbumes */
-    var albumSort by mutableStateOf(runCatching { AlbumSort.valueOf(sp.getString("albumSort", "name") ?: "name") }.getOrDefault(AlbumSort.name))
+    var albumSort by mutableStateOf(runCatching { AlbumSort.valueOf(sp.getString("albumSort", "title") ?: "title") }.getOrDefault(AlbumSort.title))
         private set
     var albumSortAscending by mutableStateOf(sp.getBoolean("albumSortAscending", true))
         private set

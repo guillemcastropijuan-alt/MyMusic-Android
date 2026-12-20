@@ -80,6 +80,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 
 /** Pedir permiso para leer la música del móvil (no se copia nada: se lee donde está) */
 @Composable
@@ -136,7 +137,7 @@ fun AlbumsScreen(isRoot: Boolean) {
     val sort = settings.albumSort
     val ascending = settings.albumSortAscending
     val albums = remember(filtered, sort, ascending) {
-        if (sort == AlbumSort.name && ascending) filtered
+        if (sort == AlbumSort.title && ascending) filtered
         else sort.sorted(filtered, ascending,
             if (sort == AlbumSort.plays) App.stats.playCounts() else emptyMap(),
             if (sort == AlbumSort.lastPlayed) App.stats.lastPlayedDates() else emptyMap())
@@ -237,7 +238,7 @@ fun FastScroller(grid: androidx.compose.foundation.lazy.grid.LazyGridState, onLe
                         val text = label(ff)
                         if (text != lastLabel) { lastLabel = text; haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
                     }
-                    androidx.compose.foundation.gestures.awaitEachGesture {
+                    awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
                         dragging = true
