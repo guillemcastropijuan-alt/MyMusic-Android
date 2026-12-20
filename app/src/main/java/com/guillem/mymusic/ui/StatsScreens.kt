@@ -1,5 +1,6 @@
 package com.guillem.mymusic.ui
 
+import androidx.compose.material.icons.rounded.PlayArrow
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
@@ -97,6 +98,7 @@ fun StatsScreen() {
     var selected by remember { mutableStateOf<StatsStore.StatsRange?>(null) }
     var picker by remember { mutableStateOf(false) }
     var cards by remember { mutableStateOf(false) }
+    var story by remember { mutableStateOf(false) }
     val range = selected ?: stats.range(StatsStore.Period.month)
     val summary = stats.summary(range, library.songs, library::splitArtists)
     val topSongs = summary.topSongs.map { it.song }
@@ -151,6 +153,16 @@ fun StatsScreen() {
                         }
                     }
                 }
+                // Resumen animado, pantalla a pantalla
+                if (summary.plays > 0) Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFAF52DE)).clickable { story = true }.padding(vertical = 13.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("Ver mi resumen"), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                }
                 if (summary.plays > 0) Row(
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFFAF52DE).copy(alpha = 0.18f)).clickable { cards = true }.padding(vertical = 12.dp),
@@ -194,6 +206,7 @@ fun StatsScreen() {
     }
     if (picker) PeriodPickerSheet({ picker = false }) { selected = it }
     if (cards) ShareCardsSheet(stats.title(range), summary) { cards = false }
+    if (story) WrappedStory(stats.title(range), summary) { story = false }
 }
 
 @Composable
@@ -346,7 +359,7 @@ fun ShareCardsSheet(title: String, summary: StatsStore.Summary, onDismiss: () ->
 
 /** La tarjeta en sí (9:16, como una historia de Instagram) */
 @Composable
-private fun ShareCard(songs: Boolean, title: String, summary: StatsStore.Summary, theme: CardTheme, modifier: Modifier) {
+internal fun ShareCard(songs: Boolean, title: String, summary: StatsStore.Summary, theme: CardTheme, modifier: Modifier) {
     val white = Color.White
     val rounded = FontFamily.Default
     Box(
