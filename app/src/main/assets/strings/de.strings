@@ -574,3 +574,10 @@
 "Ahora no" = "Nicht jetzt";
 "No he encontrado música en el móvil" = "Keine Musik auf dem Handy gefunden";
 "La música se lee directamente de estas carpetas, sin copiarla. Las notas de voz y grabaciones están desactivadas al principio. Al quitar una carpeta no se borra nada." = "Die Musik wird direkt aus diesen Ordnern gelesen, ohne sie zu kopieren. Sprachnachrichten und Aufnahmen sind anfangs aus. Einen Ordner auszuschalten löscht nichts.";
+"Importar playlists (.m3u)" = "Playlists importieren (.m3u)";
+"Playlist importada" = "Importierte Playlist";
+"No se ha encontrado ninguna canción en ese archivo." = "Keine Songs aus dieser Datei gefunden.";
+"«%@» actualizada" = "„%@“ aktualisiert";
+"«%@» importada" = "„%@“ importiert";
+"%lld de %lld canciones" = "%lld von %lld Songs";
+"%lld playlists importadas" = "%lld Playlists importiert";

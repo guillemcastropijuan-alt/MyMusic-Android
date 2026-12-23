@@ -579,3 +579,10 @@
 "Ahora no" = "Not now";
 "No he encontrado música en el móvil" = "No music found on your phone";
 "La música se lee directamente de estas carpetas, sin copiarla. Las notas de voz y grabaciones están desactivadas al principio. Al quitar una carpeta no se borra nada." = "Music is read straight from these folders, without copying it. Voice notes and recordings are off at first. Turning off a folder doesn't delete anything.";
+"Importar playlists (.m3u)" = "Import playlists (.m3u)";
+"Playlist importada" = "Imported playlist";
+"No se ha encontrado ninguna canción en ese archivo." = "No songs from that file were found.";
+"«%@» actualizada" = "“%@” updated";
+"«%@» importada" = "“%@” imported";
+"%lld de %lld canciones" = "%lld of %lld songs";
+"%lld playlists importadas" = "%lld playlists imported";

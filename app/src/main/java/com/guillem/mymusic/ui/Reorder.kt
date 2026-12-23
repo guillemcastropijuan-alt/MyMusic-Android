@@ -261,3 +261,18 @@ fun DragColumn(keys: List<String>, onMove: (from: Int, to: Int) -> Unit, row: @C
         }
     }
 }
+
+/** Abre el selector de archivos para importar playlists .m3u / .m3u8 (por ejemplo, de Musicolet) */
+@Composable
+fun rememberM3UImporter(): () -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) com.guillem.mymusic.App.scope.launch {
+            val r = com.guillem.mymusic.data.M3UImport.import(context, uris)
+            android.widget.Toast.makeText(context, com.guillem.mymusic.data.M3UImport.summary(r), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    return { launcher.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/vnd.apple.mpegurl", "text/plain", "application/octet-stream", "*/*")) }
+}

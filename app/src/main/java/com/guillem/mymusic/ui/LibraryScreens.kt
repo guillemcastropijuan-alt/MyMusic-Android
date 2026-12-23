@@ -91,6 +91,7 @@ fun LibraryScreen() {
     var deleteID by remember { mutableStateOf<String?>(null) }
     var newSmart by remember { mutableStateOf(false) }
     var reordering by remember { mutableStateOf(false) }
+    val importM3U = rememberM3UImporter()
 
     when (LocalSkin.current) {
         com.guillem.mymusic.data.Skin.spotify -> { SpotifyLibrary(); return }
@@ -157,6 +158,8 @@ fun LibraryScreen() {
                         }
                         if (library.playlists.isNotEmpty()) RowDivider()
                         SettingRow(t("Nueva lista"), titleColor = accent, onClick = { showNew = true })
+                        RowDivider()
+                        SettingRow(t("Importar playlists (.m3u)"), titleColor = accent, onClick = importM3U)
                     }
                 }
             }

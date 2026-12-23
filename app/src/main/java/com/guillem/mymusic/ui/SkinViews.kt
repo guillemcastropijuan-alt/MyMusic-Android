@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -148,11 +149,13 @@ fun recentAlbums(limit: Int): List<Album> {
 @Composable
 private fun NewListMenu(onNew: () -> Unit, onSmart: () -> Unit, icon: ImageVector = Icons.Rounded.Add) {
     var menu by remember { mutableStateOf(false) }
+    val importM3U = rememberM3UImporter()
     Box {
         IconButton(onClick = { menu = true }) { Icon(icon, t("Nueva lista"), tint = accent) }
         DropdownMenu(menu, { menu = false }) {
             MenuItem(t("Nueva lista"), Icons.AutoMirrored.Rounded.QueueMusic) { menu = false; onNew() }
             MenuItem(t("Nueva lista inteligente"), Icons.Rounded.AutoAwesome) { menu = false; onSmart() }
+            MenuItem(t("Importar playlists (.m3u)"), Icons.Rounded.FileOpen) { menu = false; importM3U() }
         }
     }
 }

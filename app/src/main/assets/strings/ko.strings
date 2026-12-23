@@ -574,3 +574,10 @@
 "Ahora no" = "나중에";
 "No he encontrado música en el móvil" = "휴대폰에서 음악을 찾지 못했어요";
 "La música se lee directamente de estas carpetas, sin copiarla. Las notas de voz y grabaciones están desactivadas al principio. Al quitar una carpeta no se borra nada." = "음악은 복사하지 않고 이 폴더에서 바로 읽어요. 음성 메시지와 녹음은 처음에 꺼져 있어요. 폴더를 꺼도 아무것도 삭제되지 않아요.";
+"Importar playlists (.m3u)" = "플레이리스트 가져오기 (.m3u)";
+"Playlist importada" = "가져온 플레이리스트";
+"No se ha encontrado ninguna canción en ese archivo." = "이 파일의 노래를 찾지 못했어요.";
+"«%@» actualizada" = "“%@” 업데이트됨";
+"«%@» importada" = "“%@” 가져옴";
+"%lld de %lld canciones" = "%lld / %lld곡";
+"%lld playlists importadas" = "플레이리스트 %lld개 가져옴";

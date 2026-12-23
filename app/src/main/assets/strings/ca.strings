@@ -579,3 +579,10 @@
 "Ahora no" = "Ara no";
 "No he encontrado música en el móvil" = "No he trobat música al mòbil";
 "La música se lee directamente de estas carpetas, sin copiarla. Las notas de voz y grabaciones están desactivadas al principio. Al quitar una carpeta no se borra nada." = "La música es llegeix directament d'aquestes carpetes, sense copiar-la. Les notes de veu i les gravacions estan desactivades al principi. Treure una carpeta no esborra res.";
+"Importar playlists (.m3u)" = "Importar llistes (.m3u)";
+"Playlist importada" = "Llista importada";
+"No se ha encontrado ninguna canción en ese archivo." = "No s'ha trobat cap cançó d'aquest fitxer.";
+"«%@» actualizada" = "«%@» actualitzada";
+"«%@» importada" = "«%@» importada";
+"%lld de %lld canciones" = "%lld de %lld cançons";
+"%lld playlists importadas" = "%lld llistes importades";

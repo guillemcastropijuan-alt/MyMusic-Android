@@ -574,3 +574,10 @@
 "Ahora no" = "以后再说";
 "No he encontrado música en el móvil" = "手机上没有找到音乐";
 "La música se lee directamente de estas carpetas, sin copiarla. Las notas de voz y grabaciones están desactivadas al principio. Al quitar una carpeta no se borra nada." = "音乐直接从这些文件夹读取，不会复制。语音消息和录音默认关闭。关闭文件夹不会删除任何内容。";
+"Importar playlists (.m3u)" = "导入播放列表 (.m3u)";
+"Playlist importada" = "导入的播放列表";
+"No se ha encontrado ninguna canción en ese archivo." = "未找到该文件中的任何歌曲。";
+"«%@» actualizada" = "已更新“%@”";
+"«%@» importada" = "已导入“%@”";
+"%lld de %lld canciones" = "%lld / %lld 首歌曲";
+"%lld playlists importadas" = "已导入 %lld 个播放列表";

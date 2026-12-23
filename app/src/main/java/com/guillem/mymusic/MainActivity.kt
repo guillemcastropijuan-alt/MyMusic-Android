@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), 1)
+        handlePlaylistIntent(intent)
         // Permiso del sistema para guardar la letra dentro de las canciones (se pide solo al usarlo)
         com.guillem.mymusic.data.EmbeddedLyricsWriter.Access.launcher =
             registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { r ->
@@ -68,5 +69,31 @@ class MainActivity : ComponentActivity() {
         controller?.let { MediaController.releaseFuture(it) }
         controller = null
         super.onStop()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handlePlaylistIntent(intent)
+    }
+
+    /** Playlists .m3u abiertas o compartidas desde otra app (Musicolet, Archivos…) */
+    private fun handlePlaylistIntent(intent: android.content.Intent?) {
+        intent ?: return
+        val uris = ArrayList<android.net.Uri>()
+        when (intent.action) {
+            android.content.Intent.ACTION_VIEW -> intent.data?.let { uris.add(it) }
+            android.content.Intent.ACTION_SEND -> intent.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.add(it) }
+            android.content.Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+            else -> return
+        }
+        if (uris.isEmpty()) return
+        intent.action = null
+        App.scope.launch {
+            // Espera a que la biblioteca esté leída para poder encontrar las canciones
+            var waited = 0
+            while (App.library.songs.isEmpty() && waited < 40) { kotlinx.coroutines.delay(250); waited++ }
+            val r = com.guillem.mymusic.data.M3UImport.import(this@MainActivity, uris)
+            android.widget.Toast.makeText(this@MainActivity, com.guillem.mymusic.data.M3UImport.summary(r), android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 }
