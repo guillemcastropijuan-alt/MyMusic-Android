@@ -74,6 +74,7 @@ import kotlin.math.abs
 /** Pantalla principal: pestañas que se deslizan siguiendo al dedo, mini reproductor y barra de pestañas */
 @Composable
 fun Root() {
+
     val router = remember { Router() }
     val settings = App.settings
     val prefs = settings.prefs

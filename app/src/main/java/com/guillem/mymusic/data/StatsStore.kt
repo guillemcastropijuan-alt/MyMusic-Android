@@ -39,10 +39,8 @@ class StatsStore {
     fun record(song: Song, seconds: Double) {
         val e = PlayEvent(System.currentTimeMillis(), song.id, seconds)
         events = events + e
-        try {
-            Paths.playsLog.appendText("${e.date / 1000}\t${seconds.toInt()}\t${song.id}\n")
-        } catch (_: Exception) {
-        }
+        val line = "${e.date / 1000}\t${seconds.toInt()}\t${song.id}\n"
+        Thread { try { Paths.playsLog.appendText(line) } catch (_: Exception) {} }.start()
     }
 
     /** Cambia el nombre de canciones en el historial (cuando una copia pasa a ser la original) */

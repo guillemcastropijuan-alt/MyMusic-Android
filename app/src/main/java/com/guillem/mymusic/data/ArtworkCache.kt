@@ -64,6 +64,19 @@ object ArtworkCache {
         missing.remove(key)
     }
 
+    /** Color ya calculado (sin esperar), o null */
+    fun cachedColor(id: String): Color? = synchronized(this) { colors[id] }
+
+    /** Deja listas las carátulas (pequeña y grande) y el color de unas canciones, para que salgan al instante */
+    fun prefetch(songs: List<Song>) {
+        for (s in songs) {
+            if (!s.hasArtwork) continue
+            sized(s, 0)
+            bitmap(s)
+            color(s)
+        }
+    }
+
     /** Color principal de la carátula (más saturado y con brillo medio, para fondos) */
     fun color(song: Song?): Color? {
         if (song == null) return null

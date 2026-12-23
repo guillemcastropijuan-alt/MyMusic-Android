@@ -127,12 +127,15 @@ val accent: Color @Composable get() = readableAccent(App.settings.accent.color, 
 // MARK: - Carátulas
 
 @Composable
-private fun rememberBitmap(key: String?, load: () -> android.graphics.Bitmap?): ImageBitmap? {
+private fun rememberBitmap(key: String?, sync: Boolean = false, load: () -> android.graphics.Bitmap?): ImageBitmap? {
     val version = App.library.coversVersion
-    val state = produceState<ImageBitmap?>(
-        initialValue = key?.let { ArtworkCache.cached(it) }?.asImageBitmap(),
-        key, version
-    ) {
+    // Si ya está en memoria sale en el mismo instante que el título. La grande de Sonando,
+    // si aún no está, se lee al momento (es una sola) para que nunca vaya por detrás.
+    val initial = remember(key, version) {
+        key?.let { ArtworkCache.cached(it) ?: if (sync) load() else null }?.asImageBitmap()
+    }
+    val state = produceState(initialValue = initial, key, version) {
+        if (value != null) return@produceState
         value = if (key == null) null else withContext(Dispatchers.IO) { load()?.asImageBitmap() }
     }
     return state.value
@@ -142,7 +145,7 @@ private fun rememberBitmap(key: String?, load: () -> android.graphics.Bitmap?): 
 @Composable
 fun Artwork(song: Song?, modifier: Modifier = Modifier, corner: Dp = 8.dp, level: Int = 0) {
     val key = song?.takeIf { it.hasArtwork }?.let { if (level >= 2) it.id else it.id + "#" + level }
-    val bmp = rememberBitmap(key) { song?.let { ArtworkCache.sized(it, level) } }
+    val bmp = rememberBitmap(key, sync = level >= 2) { song?.let { ArtworkCache.sized(it, level) } }
     Box(
         modifier
             .aspectRatio(1f)
@@ -829,7 +832,9 @@ private fun MiniProgress(modifier: Modifier, color: Color, track: Color? = null,
 @Composable
 fun artworkColor(song: Song?): Color {
     val fallback = Color(0x99FF2D55)
-    val state = produceState(initialValue = fallback, song?.id, song?.hasArtwork, App.library.coversVersion) {
+    val known = song?.id?.let { ArtworkCache.cachedColor(it) }
+    val state = produceState(initialValue = known ?: fallback, song?.id, song?.hasArtwork, App.library.coversVersion) {
+        if (known != null) { value = known; return@produceState }
         value = withContext(Dispatchers.IO) { ArtworkCache.color(song) } ?: fallback
     }
     return state.value

@@ -1,5 +1,8 @@
 package com.guillem.mymusic.player
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.getValue
@@ -235,6 +238,14 @@ class PlayerManager(context: Context, private val stats: StatsStore, private val
         AudioFx.eq = eqSettings
         AudioFx.eqVersion++
         applySpeed()
+        // Carátulas y colores de la actual y las de al lado listos antes de cambiar de canción,
+        // para que título y carátula cambien a la vez (también en colas muy largas)
+        App.scope.launch {
+            androidx.compose.runtime.snapshotFlow { queue to index }.collectLatest { (q, i) ->
+                val around = listOf(i, i + 1, i - 1, i + 2).mapNotNull { q.getOrNull(it) }
+                withContext(Dispatchers.IO) { com.guillem.mymusic.data.ArtworkCache.prefetch(around) }
+            }
+        }
         App.scope.launch {
             while (true) {
                 delay(250)

@@ -124,12 +124,30 @@ object Store {
         null
     }
 
+    /**
+     * Guarda en segundo plano: preparar el JSON de colas largas (miles de canciones) en el hilo
+     * de la pantalla la dejaba medio pillada al cambiar de canción. Si llegan varios guardados
+     * seguidos del mismo archivo, solo se escribe el último.
+     */
     inline fun <reified T> save(file: File, value: T) {
-        try {
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(json.encodeToString(value))
-            tmp.renameTo(file)
-        } catch (_: Exception) {
+        val serializer = kotlinx.serialization.serializer<T>()
+        enqueue(file) { json.encodeToString(serializer, value) }
+    }
+
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "store").apply { priority = Thread.MIN_PRIORITY } }
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, () -> String>()
+
+    fun enqueue(file: File, encode: () -> String) {
+        val key = file.absolutePath
+        if (pending.put(key, encode) != null) return // ya había uno esperando: escribirá este
+        writer.execute {
+            val job = pending.remove(key) ?: return@execute
+            try {
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(job())
+                tmp.renameTo(file)
+            } catch (_: Throwable) {
+            }
         }
     }
 }

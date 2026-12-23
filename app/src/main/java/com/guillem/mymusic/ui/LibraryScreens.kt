@@ -316,8 +316,10 @@ fun PlaylistScreen(id: String) {
         ScreenFrame(t("Playlist borrada"), false) { EmptyState(t("Playlist borrada")) }
         return
     }
-    val songs = library.songsIn(playlist)
-    val shown = if (query.isEmpty()) songs else songs.filter { TextUtil.contains(it.title, query) || TextUtil.contains(it.artist, query) }
+    // Se calcula solo cuando cambia la lista o la búsqueda (no a cada canción que pasa)
+    val allSongs = library.songs
+    val songs = remember(playlist, allSongs) { library.songsIn(playlist) }
+    val shown = remember(songs, query) { if (query.isEmpty()) songs else songs.filter { TextUtil.contains(it.title, query) || TextUtil.contains(it.artist, query) } }
     val listState = rememberLazyListState()
     val reorder = remember(id) { ReorderState(listState) { from, to ->
         val list = App.library.playlists.firstOrNull { it.id == id }?.let { App.library.songsIn(it) }?.toMutableList() ?: return@ReorderState
